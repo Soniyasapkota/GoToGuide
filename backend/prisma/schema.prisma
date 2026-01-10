@@ -1,0 +1,182 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")   // runtime (restricted user)
+  directUrl  = env("DIRECT_URL")     // migrations (owner)
+
+}
+
+enum UserRole {
+  ADMIN
+  GUIDE
+  TOURIST
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                String             @id @default(uuid())
+  email             String             @unique
+  password          String
+  name              String
+  role              UserRole           @default(TOURIST)
+  phone             String?
+  profileImage      String?
+  
+  // Email verification (for all users)
+  isEmailVerified   Boolean            @default(false)
+  emailVerificationToken String?       @unique
+  emailVerificationExpires DateTime?
+  
+  // Guide verification (only for GUIDE role - admin approval)
+  isGuideVerified   Boolean            @default(false)
+  guideVerificationStatus VerificationStatus? // null for non-guides
+  guideDocuments    String[]           // Documents submitted by guide for verification
+  
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  // Relations
+  guideTours        Tour[]             @relation("GuideTours")
+  touristBookings   Booking[]          @relation("TouristBookings")
+  reviews           Review[]
+  withdrawalRequests Withdrawal[]
+  sentMessages      Message[]          @relation("SentMessages")
+  receivedMessages  Message[]          @relation("ReceivedMessages")
+
+  @@map("users")
+}
+
+model Tour {
+  id               String             @id @default(uuid())
+  title            String
+  description      String
+  destination      String
+  duration         Int                // in days
+  price            Decimal            @db.Decimal(10, 2)
+  maxGroupSize     Int
+  difficulty       String
+  images           String[]
+  inclusions       String[]
+  exclusions       String[]
+  itinerary        Json
+  isVerified       Boolean            @default(false)
+  verificationStatus VerificationStatus @default(PENDING)
+  isActive         Boolean            @default(true)
+  guideId          String
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  // Relations
+  guide            User               @relation("GuideTours", fields: [guideId], references: [id], onDelete: Cascade)
+  bookings         Booking[]
+  reviews          Review[]
+
+  @@map("tours")
+}
+
+model Booking {
+  id               String        @id @default(uuid())
+  tourId           String
+  touristId        String
+  numberOfPeople   Int
+  totalAmount      Decimal       @db.Decimal(10, 2)
+  bookingDate      DateTime
+  status           BookingStatus @default(PENDING)
+  paymentVerified  Boolean       @default(false)
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  // Relations
+  tour             Tour          @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  tourist          User          @relation("TouristBookings", fields: [touristId], references: [id], onDelete: Cascade)
+  review           Review?
+
+  @@map("bookings")
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  bookingId   String   @unique
+  tourId      String
+  touristId   String
+  rating      Int      // 1-5
+  comment     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tour        Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  tourist     User     @relation(fields: [touristId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+model Withdrawal {
+  id          String           @id @default(uuid())
+  guideId     String
+  amount      Decimal          @db.Decimal(10, 2)
+  status      WithdrawalStatus @default(PENDING)
+  bankDetails Json
+  processedAt DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  // Relations
+  guide       User             @relation(fields: [guideId], references: [id], onDelete: Cascade)
+
+  @@map("withdrawals")
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  content    String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  // Relations
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}
+
+model EmergencyContact {
+  id          String   @id @default(uuid())
+  name        String
+  phone       String
+  type        String   // Police, Hospital, Embassy, etc.
+  location    String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("emergency_contacts")
+}
