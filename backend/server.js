@@ -1,69 +1,63 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const dotenv = require('dotenv');
+const path = require('path');
+
 const { connectDB } = require('./src/config/database');
 const { verifyEmailConfig } = require('./src/utils/emailUtils');
 
-
-// Load environment variables
-dotenv.config();
-
-// Initialize express app
 const app = express();
 
-verifyEmailConfig();
-
-
-// Middleware
+// CORS
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
+  origin: ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174'],
   credentials: true
 }));
+
+// Body parsers
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Static uploads
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Verify email
+verifyEmailConfig();
 
 // Routes
 app.use('/api/auth', require('./src/routes/authRoutes'));
 app.use('/api/admin', require('./src/routes/adminRoutes'));
+app.use('/api/users', require('./src/routes/userRoutes'));
 
-// Health check route
+// Health
 app.get('/api/health', (req, res) => {
-  res.json({ 
-    status: 'success', 
-    message: 'GoToGuide API is running',
-    timestamp: new Date().toISOString()
-  });
+  res.json({ status: 'ok', message: 'Server is running' });
 });
 
-// Error handling middleware
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(err.statusCode || 500).json({
-    status: 'error',
-    message: err.message || 'Internal server error',
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
-  });
-});
-
-// 404 handler
+// 404
 app.use((req, res) => {
-  res.status(404).json({
+  res.status(404).json({ status: 'error', message: 'Route not found' });
+});
+
+// Error handler
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(err.status || 500).json({
     status: 'error',
-    message: 'Route not found'
+    message: err.message || 'Internal Server Error'
   });
 });
 
-// Start server
 const PORT = process.env.PORT || 4000;
+
 const startServer = async () => {
   try {
     await connectDB();
     app.listen(PORT, () => {
-      console.log(`🚀 Server running on port ${PORT}`);
-      console.log(`📍 Environment: ${process.env.NODE_ENV}`);
+      console.log(`🚀 Server running on http://localhost:${PORT}`);
     });
-  } catch (error) {
-    console.error('Failed to start server:', error);
+  } catch (err) {
+    console.error('❌ Server failed to start:', err);
     process.exit(1);
   }
 };

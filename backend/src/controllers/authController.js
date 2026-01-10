@@ -258,22 +258,6 @@ const login = async (req, res) => {
       });
     }
 
-    // Check guide verification (only for guides)
-    if (user.role === 'GUIDE' && !user.isGuideVerified) {
-      const statusMessage = user.guideVerificationStatus === 'PENDING'
-        ? 'Your guide account is pending admin approval'
-        : user.guideVerificationStatus === 'REJECTED'
-        ? 'Your guide account application was rejected. Please contact support.'
-        : 'Your guide account requires admin verification';
-
-      return res.status(403).json({
-        status: 'error',
-        message: statusMessage,
-        requiresGuideVerification: true,
-        guideVerificationStatus: user.guideVerificationStatus
-      });
-    }
-
     // Generate tokens
     const accessToken = generateAccessToken(user.id, user.role);
     const refreshToken = generateRefreshToken(user.id);
@@ -281,6 +265,29 @@ const login = async (req, res) => {
     // Remove password from response
     const { password: _, emailVerificationToken, emailVerificationExpires, ...userWithoutSensitiveData } = user;
 
+    // For guides, check verification status but allow login
+    if (user.role === 'GUIDE' && !user.isGuideVerified) {
+      const statusMessage = user.guideVerificationStatus === 'PENDING'
+        ? 'Your guide account is pending admin approval. Please submit your documents if you haven\'t already.'
+        : user.guideVerificationStatus === 'REJECTED'
+        ? 'Your guide account application was rejected. Please contact support.'
+        : 'Your guide account requires admin verification. Please submit your documents.';
+
+      // Return success with tokens but flag that verification is needed
+      return res.status(200).json({
+        status: 'success',
+        message: statusMessage,
+        data: {
+          user: userWithoutSensitiveData,
+          accessToken,
+          refreshToken,
+          requiresGuideVerification: true,
+          guideVerificationStatus: user.guideVerificationStatus
+        }
+      });
+    }
+
+    // Normal successful login
     res.json({
       status: 'success',
       message: 'Login successful',

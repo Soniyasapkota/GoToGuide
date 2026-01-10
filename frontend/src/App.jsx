@@ -1,69 +1,74 @@
-import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { Toaster } from 'react-hot-toast';
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
 
 // Pages
+import GetStarted from './pages/GetStarted';
+import Register from './pages/Register';
+import Login from './pages/Login';
+import VerifyEmail from './pages/VerifyEmail';
+import PendingVerification from './pages/PendingVerification';
+import TouristDashboard from './pages/TouristDashboard';
+import GuideDashboard from './pages/GuideDashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import LandingPage from './pages/LandingPage';
-import RegisterPage from './pages/auth/RegisterPage';
-import LoginPage from './pages/auth/LoginPage';
-import PendingGuidesPage from './pages/admin/PendingGuidesPage';
-
-// Protected Route Component
-const ProtectedRoute = ({ children, allowedRoles }) => {
-  const { user, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/" replace />;
-  }
-
-  return children;
-};
 
 function App() {
   return (
-    <Router>
-      <AuthProvider>
+    <AuthProvider>
+      <Router>
+        <Toaster position="top-right" />
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/get-started" element={<GetStarted />} />
+          <Route path="/register/:role" element={<Register />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
-          {/* Admin Routes */}
+          {/* Protected Routes */}
+          <Route
+            path="/pending-verification"
+            element={
+              <ProtectedRoute role="GUIDE" requiresEmailVerified>
+                <PendingVerification />
+              </ProtectedRoute>
+            }
+          />
+          
+          <Route
+            path="/tourist/dashboard"
+            element={
+              <ProtectedRoute role="TOURIST">
+                <TouristDashboard />
+              </ProtectedRoute>
+            }
+          />
+          
+          <Route
+            path="/guide/dashboard"
+            element={
+              <ProtectedRoute role="GUIDE">
+                <GuideDashboard />
+              </ProtectedRoute>
+            }
+          />
+          
           <Route
             path="/admin/dashboard"
             element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <PendingGuidesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/guides/pending"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <PendingGuidesPage />
+              <ProtectedRoute role="ADMIN">
+                <AdminDashboard />
               </ProtectedRoute>
             }
           />
 
-          {/* Catch all - redirect to home */}
+          {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </AuthProvider>
-    </Router>
+      </Router>
+    </AuthProvider>
   );
 }
 
