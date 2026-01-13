@@ -249,7 +249,15 @@ const AdminDashboard = () => {
                                       href={doc.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="ml-4 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center"
+                                      onClick={(e) => {
+                                        // Prevent default and open in new window with full URL
+                                        e.preventDefault();
+                                        const fullUrl = doc.url.startsWith('http') 
+                                          ? doc.url 
+                                          : `http://localhost:4000${doc.url}`;
+                                        window.open(fullUrl, '_blank');
+                                      }}
+                                      className="ml-4 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer"
                                     >
                                       <Eye className="w-4 h-4 mr-1" />
                                       View

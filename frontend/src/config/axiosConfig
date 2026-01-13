@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-// Set base URL
-axios.defaults.baseURL = 'http://localhost:4000';
+// Don't set baseURL - let Vite proxy handle it
+// This way /api requests go through the proxy to backend
 
 // Set default headers
 axios.defaults.headers.common['Content-Type'] = 'application/json';

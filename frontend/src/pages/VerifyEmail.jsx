@@ -13,7 +13,13 @@ const VerifyEmail = () => {
   useEffect(() => {
     const verifyEmail = async () => {
       try {
+        console.log('🔍 Verifying email with token:', token);
+        console.log('🔍 Making request to:', `/api/auth/verify-email/${token}`);
+        
         const response = await axios.get(`/api/auth/verify-email/${token}`);
+        
+        console.log('✅ Verification response:', response.data);
+        
         setStatus('success');
         setMessage(response.data.message);
         setIsGuide(response.data.data.requiresGuideVerification);
@@ -27,13 +33,22 @@ const VerifyEmail = () => {
           });
         }, 3000);
       } catch (error) {
+        console.error('❌ Verification error:', error);
+        console.error('❌ Error response:', error.response?.data);
+        console.error('❌ Error status:', error.response?.status);
+        
         setStatus('error');
         setMessage(error.response?.data?.message || 'Email verification failed');
       }
     };
 
     if (token) {
+      console.log('🚀 Starting email verification...');
       verifyEmail();
+    } else {
+      console.error('❌ No token found in URL');
+      setStatus('error');
+      setMessage('No verification token provided');
     }
   }, [token, navigate]);
 
@@ -57,6 +72,7 @@ const VerifyEmail = () => {
                 Verifying your email...
               </h3>
               <p className="text-gray-600">Please wait while we verify your email address.</p>
+              <p className="text-xs text-gray-400 mt-4">Token: {token?.substring(0, 10)}...</p>
             </>
           )}
 
@@ -99,6 +115,13 @@ const VerifyEmail = () => {
                 Verification Failed
               </h3>
               <p className="text-gray-600 mb-6">{message}</p>
+              
+              <div className="bg-gray-50 rounded-lg p-4 mb-6">
+                <p className="text-xs text-gray-600">
+                  <strong>Debug Info:</strong><br/>
+                  Check browser console (F12) for details
+                </p>
+              </div>
               
               <div className="space-y-3">
                 <Link 
