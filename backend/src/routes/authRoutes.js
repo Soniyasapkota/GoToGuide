@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+
 const {
   register,
   verifyEmail,
@@ -9,7 +10,12 @@ const {
   getMe,
   refreshAccessToken
 } = require('../controllers/authController');
-const { authenticate, authenticateWithoutVerification } = require('../middleware/auth');
+
+const {
+  authenticate,
+  authenticateWithoutVerification
+} = require('../middleware/auth');
+
 const {
   registerValidation,
   loginValidation
@@ -22,8 +28,8 @@ router.get('/verify-email/:token', verifyEmail);
 router.post('/resend-verification', resendVerification);
 router.post('/refresh-token', refreshAccessToken);
 
-// Protected routes (requires email verification and guide approval if applicable)
+// Protected routes
 router.post('/logout', authenticate, logout);
-router.get('/me', authenticateWithoutVerification, getMe); // Allow access even without full verification
+router.get('/me', authenticateWithoutVerification, getMe);
 
 module.exports = router;

@@ -1,4 +1,5 @@
 const { prisma } = require('../config/database');
+const { sendGuideApprovalEmail, sendGuideRejectionEmail } = require('../utils/emailUtils');
 
 // @desc    Get all pending guide verification requests
 // @route   GET /api/admin/guides/pending
@@ -125,6 +126,21 @@ const approveGuide = async (req, res) => {
       });
     }
 
+    if (guide.guideVerificationStatus === 'APPROVED') {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Guide is already approved'
+      });
+    }
+
+    // Check if documents are submitted
+    if (!guide.guideDocuments || guide.guideDocuments.length === 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Cannot approve guide without documents'
+      });
+    }
+
     // Approve guide
     const updatedGuide = await prisma.user.update({
       where: { id: guideId },
@@ -142,7 +158,13 @@ const approveGuide = async (req, res) => {
       }
     });
 
-    // TODO: Send approval notification email to guide
+    // Send approval notification email to guide
+    try {
+      await sendGuideApprovalEmail(updatedGuide.email, updatedGuide.name);
+    } catch (emailError) {
+      console.error('Failed to send approval email:', emailError);
+      // Don't fail the request if email fails
+    }
 
     res.json({
       status: 'success',
@@ -167,6 +189,13 @@ const rejectGuide = async (req, res) => {
     const { guideId } = req.params;
     const { reason } = req.body;
 
+    if (!reason || reason.trim() === '') {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Rejection reason is required'
+      });
+    }
+
     // Check if guide exists
     const guide = await prisma.user.findUnique({
       where: { id: guideId }
@@ -186,7 +215,7 @@ const rejectGuide = async (req, res) => {
       });
     }
 
-    // Reject guide
+    // Reject guide - keep documents so they can resubmit
     const updatedGuide = await prisma.user.update({
       where: { id: guideId },
       data: {
@@ -203,7 +232,13 @@ const rejectGuide = async (req, res) => {
       }
     });
 
-    // TODO: Send rejection notification email to guide with reason
+    // Send rejection notification email to guide with reason
+    try {
+      await sendGuideRejectionEmail(updatedGuide.email, updatedGuide.name, reason);
+    } catch (emailError) {
+      console.error('Failed to send rejection email:', emailError);
+      // Don't fail the request if email fails
+    }
 
     res.json({
       status: 'success',

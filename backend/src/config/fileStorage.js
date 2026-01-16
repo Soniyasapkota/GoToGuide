@@ -3,26 +3,42 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
-// Create uploads directory if it doesn't exist
-const uploadDir = path.join(__dirname, '..', 'uploads', 'guide-documents');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+// Create uploads directories if they don't exist
+const uploadDirs = {
+  guideDocuments: path.join(__dirname, '..', 'uploads', 'guide-documents'),
+  profileImages: path.join(__dirname, '..', 'uploads', 'profile-images')
+};
+
+Object.values(uploadDirs).forEach(dir => {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+});
 
 // Configure storage
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    // Create subfolder based on document type
-    let subfolder = 'others';
-    if (file.fieldname === 'license') subfolder = 'licenses';
-    else if (file.fieldname === 'certificate') subfolder = 'certificates';
-    else if (file.fieldname === 'idProof') subfolder = 'id-proofs';
+    let destinationDir;
     
-    const dir = path.join(uploadDir, subfolder);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+    // Determine destination based on fieldname
+    if (file.fieldname === 'profileImage') {
+      destinationDir = uploadDirs.profileImages;
+    } else if (['license', 'certificate', 'idProof'].includes(file.fieldname)) {
+      // Guide documents
+      let subfolder = 'others';
+      if (file.fieldname === 'license') subfolder = 'licenses';
+      else if (file.fieldname === 'certificate') subfolder = 'certificates';
+      else if (file.fieldname === 'idProof') subfolder = 'id-proofs';
+      
+      destinationDir = path.join(uploadDirs.guideDocuments, subfolder);
+      if (!fs.existsSync(destinationDir)) {
+        fs.mkdirSync(destinationDir, { recursive: true });
+      }
+    } else {
+      destinationDir = uploadDirs.guideDocuments;
     }
-    cb(null, dir);
+    
+    cb(null, destinationDir);
   },
   filename: (req, file, cb) => {
     // Generate unique filename: timestamp-randomhash-originalname
@@ -35,12 +51,22 @@ const storage = multer.diskStorage({
 
 // File filter
 const fileFilter = (req, file, cb) => {
-  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
-  
-  if (allowedMimes.includes(file.mimetype)) {
-    cb(null, true);
+  if (file.fieldname === 'profileImage') {
+    // Only allow images for profile pictures
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only .jpg, .jpeg, and .png images are allowed for profile pictures!'), false);
+    }
   } else {
-    cb(new Error('Only .jpg, .jpeg, .png and .pdf files are allowed!'), false);
+    // Allow images and PDFs for documents
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only .jpg, .jpeg, .png and .pdf files are allowed!'), false);
+    }
   }
 };
 
@@ -57,7 +83,10 @@ const upload = multer({
 const getFileUrl = (filePath) => {
   // Remove the uploads directory part and create URL
   const relativePath = filePath.replace(/\\/g, '/').split('uploads/')[1];
-  return `/uploads/${relativePath}`;
+  
+  // Return full URL with backend host
+  const backendUrl = process.env.BACKEND_URL || 'http://localhost:4000';
+  return `${backendUrl}/uploads/${relativePath}`;
 };
 
 // Helper function to delete file
@@ -73,12 +102,6 @@ const deleteFile = (filePath) => {
     return false;
   }
 };
-
-// NOTE: When switching to AWS S3, you'll only need to:
-// 1. Replace storage with S3 configuration
-// 2. Update getFileUrl to return S3 URL
-// 3. Update deleteFile to use S3 SDK
-// The rest of your code will work as-is!
 
 module.exports = {
   upload,

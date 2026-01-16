@@ -270,7 +270,7 @@ const login = async (req, res) => {
       const statusMessage = user.guideVerificationStatus === 'PENDING'
         ? 'Your guide account is pending admin approval. Please submit your documents if you haven\'t already.'
         : user.guideVerificationStatus === 'REJECTED'
-        ? 'Your guide account application was rejected. Please contact support.'
+        ? 'Your guide account application was rejected. Please contact support or resubmit your documents.'
         : 'Your guide account requires admin verification. Please submit your documents.';
 
       // Return success with tokens but flag that verification is needed

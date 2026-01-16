@@ -19,7 +19,11 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Static uploads
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Serve uploaded files
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'src', 'uploads'))
+);
 
 // Verify email
 verifyEmailConfig();
@@ -28,6 +32,11 @@ verifyEmailConfig();
 app.use('/api/auth', require('./src/routes/authRoutes'));
 app.use('/api/admin', require('./src/routes/adminRoutes'));
 app.use('/api/users', require('./src/routes/userRoutes'));
+app.use('/api/tours', require('./src/routes/tourRoutes'));
+app.use('/api/upload', require('./src/routes/uploadRoutes')); 
+app.use('/api/weather', require('./src/routes/weatherRoutes'));
+
+
 
 // Health
 app.get('/api/health', (req, res) => {

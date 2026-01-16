@@ -83,6 +83,7 @@ model Tour {
   inclusions       String[]
   exclusions       String[]
   itinerary        Json
+  mapData          Json?              // Map configuration: { center: {lat, lng}, markers: [{lat, lng, label, description}], zoom }
   isVerified       Boolean            @default(false)
   verificationStatus VerificationStatus @default(PENDING)
   isActive         Boolean            @default(true)
@@ -94,8 +95,27 @@ model Tour {
   guide            User               @relation("GuideTours", fields: [guideId], references: [id], onDelete: Cascade)
   bookings         Booking[]
   reviews          Review[]
+  availability     TourAvailability[] 
+
 
   @@map("tours")
+}
+// NEW MODEL for tour availability
+model TourAvailability {
+  id          String   @id @default(uuid())
+  tourId      String
+  startDate   DateTime
+  endDate     DateTime
+  isBooked    Boolean  @default(false)
+  maxBookings Int      @default(1)
+  currentBookings Int  @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  tour        Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+
+  @@map("tour_availability")
 }
 
 model Booking {
