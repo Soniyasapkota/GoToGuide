@@ -23,6 +23,14 @@ import EditTour from './components/guide/EditTour';
 
 import AdminTourVerification from './components/admin/AdminTourVerification';
 
+// Profile Pages
+import TouristProfile from './pages/TouristProfile';
+import GuideProfile from './pages/GuideProfile';
+import AdminProfile from './pages/AdminProfile';
+
+// NEW: Public Guide Profile & Messages
+import PublicGuideProfile from './pages/PublicGuideProfile';
+
 
 function App() {
   return (
@@ -41,6 +49,18 @@ function App() {
           <Route path="/tours" element={<TourList />} />
           <Route path="/tours/:tourId" element={<TourDetail />} />
 
+          {/* NEW: Public Guide Profile - Tourists can view */}
+          <Route
+            path="/guide/public/:guideId"
+            element={
+              <ProtectedRoute role="TOURIST">
+                <PublicGuideProfile />
+              </ProtectedRoute>
+            }
+          />
+
+         
+
           {/* Protected: Guide Pending Verification */}
           <Route
             path="/pending-verification"
@@ -57,6 +77,15 @@ function App() {
             element={
               <ProtectedRoute role="TOURIST">
                 <TouristDashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/tourist/profile"
+            element={
+              <ProtectedRoute role="TOURIST">
+                <TouristProfile />
               </ProtectedRoute>
             }
           />
@@ -97,9 +126,18 @@ function App() {
               </ProtectedRoute>
             }
           />
+
+          <Route
+            path="/guide/profile"
+            element={
+              <ProtectedRoute role="GUIDE">
+                <GuideProfile />
+              </ProtectedRoute>
+            }
+          />
           
           {/* Protected: Admin Routes */}
-                   <Route
+          <Route
             path="/admin/dashboard"
             element={
               <ProtectedRoute role="ADMIN">
@@ -116,6 +154,14 @@ function App() {
             }
           />
 
+          <Route
+            path="/admin/profile"
+            element={
+              <ProtectedRoute role="ADMIN">
+                <AdminProfile />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />

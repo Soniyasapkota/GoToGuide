@@ -139,8 +139,7 @@ const TouristDashboard = () => {
             <button onClick={() => navigate('/tours')} className="text-gray-600 hover:text-orange-600">Browse Tours</button>
             <a href="#" className="text-gray-600 hover:text-orange-600">My Bookings</a>
             <a href="#" className="text-gray-600 hover:text-orange-600">Messages</a>
-            <a href="#" className="text-gray-600 hover:text-orange-600">Profile</a>
-          </nav>
+<button onClick={() => navigate('/tourist/profile')} className="text-gray-600 hover:text-orange-600">Profile</button>          </nav>
 
           <button
             onClick={logout}

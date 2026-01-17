@@ -105,6 +105,11 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // NEW: Update user in context (for profile updates)
+  const updateUser = (updatedUserData) => {
+    setUser(updatedUserData);
+  };
+
   const value = {
     user,
     loading,
@@ -112,7 +117,8 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     resendVerification,
-    refetchUser: fetchUser
+    refetchUser: fetchUser,
+    updateUser // NEW: Added updateUser function
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

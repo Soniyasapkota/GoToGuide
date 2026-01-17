@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom'; 
 import { MapPin, LogOut, Users, Shield, CheckCircle, XCircle, Clock, Eye } from 'lucide-react';
 import axios from '../config/axiosConfig';
 import toast from 'react-hot-toast';
@@ -7,6 +8,7 @@ import AdminTourVerification from '../components/admin/AdminTourVerification';
 
 const AdminDashboard = () => {
   const { user, logout } = useAuth();
+  const navigate = useNavigate(); 
   const [activeTab, setActiveTab] = useState('guides');
   const [pendingGuides, setPendingGuides] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -86,6 +88,7 @@ const AdminDashboard = () => {
               Tours
             </button>
             <button className="text-gray-600 hover:text-orange-600">Users</button>
+            <button onClick={() => navigate('/admin/profile')} className="text-gray-600 hover:text-orange-600">Profile</button>
           </nav>
 
           <button

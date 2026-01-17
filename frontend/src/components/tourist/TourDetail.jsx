@@ -594,7 +594,7 @@ const TourDetail = () => {
                   <p className="text-sm text-gray-600">Professional Guide</p>
                 </div>
                 <button
-                  onClick={() => navigate(`/guide/profile/${tour.guide.id}`)}
+        onClick={() => navigate(`/guide/public/${tour.guide.id}`)}  
                   className="flex items-center gap-2 bg-orange-50 hover:bg-orange-100 text-orange-600 px-4 py-2 rounded-lg font-semibold transition-colors"
                 >
                   <ExternalLink className="w-4 h-4" />
