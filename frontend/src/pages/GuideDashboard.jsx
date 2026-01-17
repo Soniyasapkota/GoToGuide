@@ -1,8 +1,10 @@
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { MapPin, LogOut, Plus, Calendar, DollarSign, Users, TrendingUp, CheckCircle } from 'lucide-react';
 
 const GuideDashboard = () => {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
@@ -15,11 +17,11 @@ const GuideDashboard = () => {
           </div>
           
           <nav className="hidden md:flex items-center space-x-6">
-            <a href="#" className="text-gray-600 hover:text-orange-600">My Tours</a>
-            <a href="#" className="text-gray-600 hover:text-orange-600">Bookings</a>
-            <a href="#" className="text-gray-600 hover:text-orange-600">Earnings</a>
-            <a href="#" className="text-gray-600 hover:text-orange-600">Messages</a>
-            <a href="#" className="text-gray-600 hover:text-orange-600">Profile</a>
+            <button onClick={() => navigate('/guide/my-tours')} className="text-gray-600 hover:text-orange-600">My Tours</button>
+            <button onClick={() => navigate('/guide/bookings')} className="text-gray-600 hover:text-orange-600">Bookings</button>
+            <button onClick={() => navigate('/guide/earnings')} className="text-gray-600 hover:text-orange-600">Earnings</button>
+            <button onClick={() => navigate('/guide/messages')} className="text-gray-600 hover:text-orange-600">Messages</button>
+            <button onClick={() => navigate('/guide/profile')} className="text-gray-600 hover:text-orange-600">Profile</button>
           </nav>
 
           <button
@@ -51,7 +53,10 @@ const GuideDashboard = () => {
                 You're all set to share your expertise with travelers
               </p>
             </div>
-            <button className="hidden md:flex items-center space-x-2 bg-white hover:bg-orange-50 text-orange-600 px-6 py-3 rounded-xl font-semibold transition-colors">
+            <button 
+              onClick={() => navigate('/guide/create-tour')}
+              className="hidden md:flex items-center space-x-2 bg-white hover:bg-orange-50 text-orange-600 px-6 py-3 rounded-xl font-semibold transition-colors"
+            >
               <Plus className="w-5 h-5" />
               <span>Create New Tour</span>
             </button>
@@ -113,7 +118,10 @@ const GuideDashboard = () => {
             <p className="text-gray-600 mb-6">
               Start sharing your expertise by creating amazing tour experiences for travelers from around the world.
             </p>
-            <button className="bg-orange-600 hover:bg-orange-700 text-white px-8 py-4 rounded-xl font-semibold transition-colors inline-flex items-center">
+            <button 
+              onClick={() => navigate('/guide/create-tour')}
+              className="bg-orange-600 hover:bg-orange-700 text-white px-8 py-4 rounded-xl font-semibold transition-colors inline-flex items-center"
+            >
               <Plus className="w-5 h-5 mr-2" />
               Create Your First Tour
             </button>
@@ -126,7 +134,10 @@ const GuideDashboard = () => {
           <div className="bg-white rounded-xl shadow-sm p-6">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-bold text-gray-900">My Tours</h3>
-              <button className="text-orange-600 hover:text-orange-700 font-semibold text-sm">
+              <button 
+                onClick={() => navigate('/guide/my-tours')}
+                className="text-orange-600 hover:text-orange-700 font-semibold text-sm"
+              >
                 View All →
               </button>
             </div>
@@ -141,7 +152,10 @@ const GuideDashboard = () => {
           <div className="bg-white rounded-xl shadow-sm p-6">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-bold text-gray-900">Recent Bookings</h3>
-              <button className="text-orange-600 hover:text-orange-700 font-semibold text-sm">
+              <button 
+                onClick={() => navigate('/guide/bookings')}
+                className="text-orange-600 hover:text-orange-700 font-semibold text-sm"
+              >
                 View All →
               </button>
             </div>
@@ -156,19 +170,31 @@ const GuideDashboard = () => {
           <div className="bg-white rounded-xl shadow-sm p-6">
             <h3 className="text-lg font-bold text-gray-900 mb-4">Quick Actions</h3>
             <div className="space-y-3">
-              <button className="w-full text-left px-4 py-3 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg font-medium transition-colors flex items-center">
+              <button 
+                onClick={() => navigate('/guide/create-tour')}
+                className="w-full text-left px-4 py-3 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg font-medium transition-colors flex items-center"
+              >
                 <Plus className="w-5 h-5 mr-3" />
                 Create New Tour
               </button>
-              <button className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-medium transition-colors flex items-center">
+              <button 
+                onClick={() => navigate('/guide/bookings')}
+                className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-medium transition-colors flex items-center"
+              >
                 <Calendar className="w-5 h-5 mr-3" />
                 Manage Bookings
               </button>
-              <button className="w-full text-left px-4 py-3 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg font-medium transition-colors flex items-center">
+              <button 
+                onClick={() => navigate('/guide/earnings')}
+                className="w-full text-left px-4 py-3 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg font-medium transition-colors flex items-center"
+              >
                 <DollarSign className="w-5 h-5 mr-3" />
                 View Earnings
               </button>
-              <button className="w-full text-left px-4 py-3 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium transition-colors flex items-center">
+              <button 
+                onClick={() => navigate('/guide/profile')}
+                className="w-full text-left px-4 py-3 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium transition-colors flex items-center"
+              >
                 <Users className="w-5 h-5 mr-3" />
                 Update Profile
               </button>

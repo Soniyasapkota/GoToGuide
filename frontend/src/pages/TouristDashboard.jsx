@@ -1,8 +1,129 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { MapPin, LogOut, Search, Star, Calendar, User as UserIcon, MessageCircle, TrendingUp } from 'lucide-react';
+import { MapPin, LogOut, Search, Star, Calendar, User as UserIcon, MessageCircle, TrendingUp, Clock, Users, DollarSign, ArrowRight } from 'lucide-react';
+import axios from '../config/axiosConfig';
+import toast from 'react-hot-toast';
+
+const TourCard = ({ tour, onClick }) => {
+  return (
+    <div
+      onClick={onClick}
+      className="bg-white rounded-2xl shadow-sm overflow-hidden hover:shadow-xl transition-all cursor-pointer group"
+    >
+      {/* Image */}
+      <div className="relative h-48 overflow-hidden">
+        {tour.images?.length ? (
+          <img
+            src={tour.images[0]}
+            alt={tour.title}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          />
+        ) : (
+          <div className="w-full h-full bg-gradient-to-br from-orange-400 to-amber-500 flex items-center justify-center">
+            <MapPin className="w-12 h-12 text-white" />
+          </div>
+        )}
+
+        {/* Badges */}
+        <div className="absolute top-4 left-4">
+          <span className="bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full">
+            ✓ Verified
+          </span>
+        </div>
+
+        <div className="absolute top-4 right-4 bg-white/90 text-gray-900 text-xs font-bold px-3 py-1 rounded-full">
+          ${parseFloat(tour.price).toFixed(2)}
+        </div>
+      </div>
+
+      {/* Info */}
+      <div className="p-6">
+        <h3 className="text-lg font-bold text-gray-900 group-hover:text-orange-600 transition-colors mb-2">
+          {tour.title}
+        </h3>
+
+        <p className="text-gray-600 text-sm line-clamp-2 mb-4">
+          {tour.description}
+        </p>
+
+        <div className="flex items-center text-sm text-gray-600 mb-4">
+          <MapPin className="w-4 h-4 mr-1" />
+          {tour.destination}
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 text-center text-sm mb-4">
+          <div>
+            <div className="text-gray-500">Duration</div>
+            <div className="font-semibold">{tour.duration} days</div>
+          </div>
+          <div>
+            <div className="text-gray-500">Difficulty</div>
+            <div className="font-semibold">{tour.difficulty}</div>
+          </div>
+          <div>
+            <div className="text-gray-500">Group</div>
+            <div className="font-semibold">{tour.maxGroupSize}</div>
+          </div>
+        </div>
+
+        <div className="flex justify-between items-center">
+          <div className="flex items-center text-yellow-500">
+            <Star className="w-4 h-4 fill-current" />
+            <span className="ml-1 text-gray-900 font-semibold">{tour.averageRating || 0}</span>
+            <span className="ml-1 text-gray-500 text-sm">({tour.reviewCount || 0})</span>
+          </div>
+          <span className="text-orange-600 font-semibold text-sm flex items-center">
+            View Details
+            <ArrowRight className="w-4 h-4 ml-1" />
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const TouristDashboard = () => {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [tours, setTours] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    fetchTours();
+  }, []);
+
+  const fetchTours = async () => {
+    setLoading(true);
+    try {
+      const response = await axios.get('/api/tours?verified=true');
+      // Get top 6 tours based on rating
+      const topTours = response.data.data.tours
+        .sort((a, b) => (b.averageRating || 0) - (a.averageRating || 0))
+        .slice(0, 6);
+      setTours(topTours);
+    } catch (error) {
+      console.error('Failed to fetch tours:', error);
+      toast.error('Failed to load tours');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSearch = () => {
+    if (searchQuery.trim()) {
+      navigate(`/tours?search=${encodeURIComponent(searchQuery)}`);
+    } else {
+      navigate('/tours');
+    }
+  };
+
+  const handleKeyPress = (e) => {
+    if (e.key === 'Enter') {
+      handleSearch();
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
@@ -15,7 +136,7 @@ const TouristDashboard = () => {
           </div>
           
           <nav className="hidden md:flex items-center space-x-6">
-            <a href="#" className="text-gray-600 hover:text-orange-600">Browse Tours</a>
+            <button onClick={() => navigate('/tours')} className="text-gray-600 hover:text-orange-600">Browse Tours</button>
             <a href="#" className="text-gray-600 hover:text-orange-600">My Bookings</a>
             <a href="#" className="text-gray-600 hover:text-orange-600">Messages</a>
             <a href="#" className="text-gray-600 hover:text-orange-600">Profile</a>
@@ -104,10 +225,16 @@ const TouristDashboard = () => {
               <input
                 type="text"
                 placeholder="Search tours or destinations..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyPress={handleKeyPress}
                 className="w-full pl-12 pr-4 py-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent"
               />
             </div>
-            <button className="bg-orange-600 hover:bg-orange-700 text-white px-8 py-4 rounded-xl font-semibold transition-colors">
+            <button 
+              onClick={handleSearch}
+              className="bg-orange-600 hover:bg-orange-700 text-white px-8 py-4 rounded-xl font-semibold transition-colors"
+            >
               Search
             </button>
           </div>
@@ -117,47 +244,37 @@ const TouristDashboard = () => {
         <div className="mb-8">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-2xl font-bold text-gray-900">Popular Tours</h2>
-            <a href="#" className="text-orange-600 hover:text-orange-700 font-semibold">
+            <button 
+              onClick={() => navigate('/tours')}
+              className="text-orange-600 hover:text-orange-700 font-semibold"
+            >
               View All →
-            </a>
+            </button>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="bg-white rounded-xl shadow-sm overflow-hidden hover:shadow-lg transition-shadow">
-                <div className="h-48 bg-gradient-to-br from-orange-400 to-amber-500"></div>
-                <div className="p-6">
-                  <div className="flex items-center space-x-2 mb-3">
-                    <span className="bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">
-                      Verified
-                    </span>
-                    <span className="bg-blue-100 text-blue-700 text-xs font-semibold px-3 py-1 rounded-full">
-                      Easy
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-2">
-                    Sample Tour {i}
-                  </h3>
-                  <p className="text-gray-600 text-sm mb-4">
-                    Explore amazing destinations with verified local guides.
-                  </p>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center text-yellow-500">
-                      <Star className="w-4 h-4 fill-current" />
-                      <span className="ml-1 text-gray-900 font-semibold">4.8</span>
-                      <span className="ml-1 text-gray-500 text-sm">(24)</span>
-                    </div>
-                    <div className="text-orange-600 font-bold">
-                      $499
-                    </div>
-                  </div>
-                  <button className="w-full mt-4 bg-orange-600 hover:bg-orange-700 text-white py-3 rounded-lg font-semibold transition-colors">
-                    View Details
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          {loading ? (
+            <div className="flex justify-center py-20">
+              <div className="w-16 h-16 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : tours.length === 0 ? (
+            <div className="bg-white rounded-xl shadow-sm p-12 text-center">
+              <MapPin className="w-20 h-20 mx-auto text-gray-300 mb-4" />
+              <h3 className="text-xl font-bold text-gray-900 mb-2">No Tours Available Yet</h3>
+              <p className="text-gray-600">
+                Check back soon for amazing tour experiences!
+              </p>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-3 gap-6">
+              {tours.map((tour) => (
+                <TourCard
+                  key={tour.id}
+                  tour={tour}
+                  onClick={() => navigate(`/tours/${tour.id}`)}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Quick Actions */}
@@ -174,7 +291,10 @@ const TouristDashboard = () => {
           <div className="bg-white rounded-xl shadow-sm p-6">
             <h3 className="text-lg font-bold text-gray-900 mb-4">Quick Actions</h3>
             <div className="space-y-3">
-              <button className="w-full text-left px-4 py-3 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg font-medium transition-colors">
+              <button 
+                onClick={() => navigate('/tours')}
+                className="w-full text-left px-4 py-3 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg font-medium transition-colors"
+              >
                 🗺️ Browse All Tours
               </button>
               <button className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-medium transition-colors">

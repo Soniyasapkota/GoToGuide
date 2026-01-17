@@ -7,7 +7,7 @@ const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, user, resendVerification } = useAuth();
-  
+
   const [formData, setFormData] = useState({
     email: location.state?.email || '',
     password: ''
@@ -17,11 +17,9 @@ const Login = () => {
   const [showResend, setShowResend] = useState(false);
   const [resendEmail, setResendEmail] = useState('');
 
-  // Show success message from registration
   const successMessage = location.state?.message;
 
   useEffect(() => {
-    // Redirect if already logged in
     if (user) {
       if (user.role === 'ADMIN') navigate('/admin/dashboard');
       else if (user.role === 'GUIDE') {
@@ -40,11 +38,11 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     const newErrors = {};
     if (!formData.email) newErrors.email = 'Email is required';
     if (!formData.password) newErrors.password = 'Password is required';
-    
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
@@ -53,8 +51,7 @@ const Login = () => {
     setLoading(true);
     try {
       const user = await login(formData.email, formData.password);
-      
-      // Redirect based on role
+
       if (user.role === 'ADMIN') {
         navigate('/admin/dashboard');
       } else if (user.role === 'GUIDE') {
@@ -67,15 +64,11 @@ const Login = () => {
         navigate('/tourist/dashboard');
       }
     } catch (error) {
-      // Check if it's email verification error
       if (error.response?.data?.requiresEmailVerification) {
         setShowResend(true);
         setResendEmail(formData.email);
       }
-      // Check if it's guide verification error
       else if (error.response?.data?.requiresGuideVerification) {
-        // Guide needs to submit documents or wait for approval
-        // Force navigation to pending verification page
         navigate('/pending-verification');
       }
     } finally {
@@ -94,36 +87,42 @@ const Login = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 via-amber-50 to-orange-100 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <Link to="/" className="inline-flex items-center justify-center w-16 h-16 bg-orange-600 rounded-2xl mb-4">
-            <MapPin className="w-8 h-8 text-white" />
+      <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0zNiAxOGMzLjMxNCAwIDYgMi42ODYgNiA2cy0yLjY4NiA2LTYgNi02LTIuNjg2LTYtNiAyLjY4Ni02IDYtNnoiIHN0cm9rZT0iI2Y5NzMxNiIgc3Ryb2tlLW9wYWNpdHk9Ii4xIi8+PC9nPjwvc3ZnPg==')] opacity-40"></div>
+
+      <div className="max-w-md w-full relative z-10">
+        <div className="text-center mb-10">
+          <Link to="/" className="inline-block group">
+            <div className="relative inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-orange-600 to-amber-600 rounded-3xl mb-6 shadow-xl group-hover:shadow-2xl transition-all transform group-hover:scale-110">
+              <MapPin className="w-10 h-10 text-white" />
+              <div className="absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-4 border-white"></div>
+            </div>
           </Link>
-          <h2 className="text-3xl font-bold text-gray-900">Welcome Back</h2>
-          <p className="mt-2 text-gray-600">Sign in to your GoToGuide account</p>
+          <h2 className="text-4xl font-extrabold text-gray-900 mb-3">Welcome Back</h2>
+          <p className="text-lg text-gray-600">Sign in to your GoToGuide account</p>
         </div>
 
-        {/* Success Message */}
         {successMessage && (
-          <div className="mb-6 bg-green-50 border border-green-200 rounded-xl p-4 flex items-start">
-            <CheckCircle className="w-5 h-5 text-green-600 mr-3 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-green-800">{successMessage}</p>
+          <div className="mb-8 bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-green-200 rounded-2xl p-5 flex items-start shadow-md">
+            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0 mr-4">
+              <CheckCircle className="w-6 h-6 text-green-600" />
+            </div>
+            <p className="text-sm text-green-800 leading-relaxed pt-1">{successMessage}</p>
           </div>
         )}
 
-        {/* Email Verification Required */}
         {showResend && (
-          <div className="mb-6 bg-orange-50 border border-orange-200 rounded-xl p-4">
+          <div className="mb-8 bg-gradient-to-r from-orange-50 to-amber-50 border-2 border-orange-200 rounded-2xl p-5 shadow-md">
             <div className="flex items-start">
-              <AlertCircle className="w-5 h-5 text-orange-600 mr-3 flex-shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <p className="text-sm text-orange-800 mb-3">
+              <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center flex-shrink-0 mr-4">
+                <AlertCircle className="w-6 h-6 text-orange-600" />
+              </div>
+              <div className="flex-1 pt-1">
+                <p className="text-sm text-orange-800 mb-4 leading-relaxed">
                   Please verify your email address before logging in.
                 </p>
                 <button
                   onClick={handleResendVerification}
-                  className="text-sm text-orange-600 hover:text-orange-700 font-semibold underline"
+                  className="text-sm text-orange-700 hover:text-orange-800 font-bold underline underline-offset-2"
                 >
                   Resend verification email
                 </button>
@@ -132,64 +131,73 @@ const Login = () => {
           </div>
         )}
 
-        {/* Form Card */}
-        <div className="bg-white rounded-2xl shadow-xl p-8">
+        <div className="bg-white rounded-3xl shadow-2xl p-10 border border-gray-100">
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Email */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-bold text-gray-700 mb-3">
                 Email Address
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+                  <Mail className="w-5 h-5 text-gray-400" />
+                </div>
                 <input
                   type="email"
                   name="email"
                   value={formData.email}
                   onChange={handleChange}
-                  className={`w-full pl-10 pr-4 py-3 border ${errors.email ? 'border-red-300' : 'border-gray-300'} rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent`}
+                  className={`w-full pl-12 pr-4 py-4 border-2 ${errors.email ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-gray-50'} rounded-2xl focus:ring-4 focus:ring-orange-100 focus:border-orange-500 focus:bg-white transition-all text-gray-900 placeholder-gray-400`}
                   placeholder="you@example.com"
                 />
               </div>
-              {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
+              {errors.email && <p className="mt-2 text-sm text-red-600 font-medium">{errors.email}</p>}
             </div>
 
-            {/* Password */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-bold text-gray-700 mb-3">
                 Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+                  <Lock className="w-5 h-5 text-gray-400" />
+                </div>
                 <input
                   type="password"
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
-                  className={`w-full pl-10 pr-4 py-3 border ${errors.password ? 'border-red-300' : 'border-gray-300'} rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent`}
+                  className={`w-full pl-12 pr-4 py-4 border-2 ${errors.password ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-gray-50'} rounded-2xl focus:ring-4 focus:ring-orange-100 focus:border-orange-500 focus:bg-white transition-all text-gray-900 placeholder-gray-400`}
                   placeholder="••••••••"
                 />
               </div>
-              {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
+              {errors.password && <p className="mt-2 text-sm text-red-600 font-medium">{errors.password}</p>}
             </div>
 
-            {/* Submit Button */}
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-orange-600 hover:bg-orange-700 disabled:bg-gray-400 text-white py-3 rounded-xl font-semibold transition-colors"
+              className="w-full bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 disabled:from-gray-400 disabled:to-gray-500 text-white py-4 rounded-2xl font-bold text-lg transition-all transform hover:scale-[1.02] shadow-lg hover:shadow-xl disabled:cursor-not-allowed"
             >
-              {loading ? 'Signing In...' : 'Sign In'}
+              {loading ? (
+                <div className="flex items-center justify-center">
+                  <div className="w-6 h-6 border-3 border-white border-t-transparent rounded-full animate-spin mr-3"></div>
+                  Signing In...
+                </div>
+              ) : 'Sign In'}
             </button>
           </form>
 
-          <div className="mt-6 text-center">
+          <div className="mt-8 text-center">
             <span className="text-gray-600">Don't have an account? </span>
-            <Link to="/get-started" className="text-orange-600 hover:text-orange-700 font-semibold">
+            <Link to="/get-started" className="text-orange-600 hover:text-orange-700 font-bold hover:underline underline-offset-2">
               Get Started
             </Link>
           </div>
         </div>
+
+        <p className="text-center text-sm text-gray-500 mt-8">
+          By continuing, you agree to our Terms of Service and Privacy Policy
+        </p>
       </div>
     </div>
   );

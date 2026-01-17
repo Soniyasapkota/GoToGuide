@@ -14,6 +14,16 @@ import GuideDashboard from './pages/GuideDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import LandingPage from './pages/LandingPage';
 
+// Tour Components
+import TourList from './components/tourist/TourList';
+import TourDetail from './components/tourist/TourDetail';
+import CreateTour from './components/guide/CreateTour';
+import MyTours from './components/guide/MyTours';
+import EditTour from './components/guide/EditTour';
+
+import AdminTourVerification from './components/admin/AdminTourVerification';
+
+
 function App() {
   return (
     <AuthProvider>
@@ -27,7 +37,11 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
-          {/* Protected Routes */}
+          {/* Tour Routes - Public for viewing */}
+          <Route path="/tours" element={<TourList />} />
+          <Route path="/tours/:tourId" element={<TourDetail />} />
+
+          {/* Protected: Guide Pending Verification */}
           <Route
             path="/pending-verification"
             element={
@@ -37,6 +51,7 @@ function App() {
             }
           />
           
+          {/* Protected: Tourist Routes */}
           <Route
             path="/tourist/dashboard"
             element={
@@ -46,6 +61,7 @@ function App() {
             }
           />
           
+          {/* Protected: Guide Routes */}
           <Route
             path="/guide/dashboard"
             element={
@@ -54,8 +70,36 @@ function App() {
               </ProtectedRoute>
             }
           />
-          
+
           <Route
+            path="/guide/create-tour"
+            element={
+              <ProtectedRoute role="GUIDE">
+                <CreateTour />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/guide/my-tours"
+            element={
+              <ProtectedRoute role="GUIDE">
+                <MyTours />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/guide/tours/edit/:tourId"
+            element={
+              <ProtectedRoute role="GUIDE">
+                <EditTour />
+              </ProtectedRoute>
+            }
+          />
+          
+          {/* Protected: Admin Routes */}
+                   <Route
             path="/admin/dashboard"
             element={
               <ProtectedRoute role="ADMIN">
@@ -63,6 +107,15 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/tours"
+            element={
+              <ProtectedRoute role="ADMIN">
+                <AdminTourVerification />
+              </ProtectedRoute>
+            }
+          />
+
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
