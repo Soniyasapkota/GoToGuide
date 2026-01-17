@@ -337,4 +337,69 @@ router.put(
   }
 );
 
+router.get('/guide/:guideId', async (req, res) => {
+  try {
+    const { guideId } = req.params;
+
+    const guide = await prisma.user.findUnique({
+      where: { 
+        id: guideId,
+        role: 'GUIDE'
+      },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        phone: true,
+        profileImage: true,
+        isGuideVerified: true,
+        guideVerificationStatus: true,
+        createdAt: true,
+        // You can add aggregate data for stats
+        guideTours: {
+          select: {
+            id: true,
+            title: true
+          }
+        }
+      }
+    });
+
+    if (!guide) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Guide not found'
+      });
+    }
+
+    // Calculate guide stats
+    const stats = {
+      totalTours: guide.guideTours.length,
+      averageRating: 5.0, // You can calculate this from reviews
+      totalReviews: 0 // You can count from reviews table
+    };
+
+    // Remove guideTours from response and add stats
+    const { guideTours, ...guideData } = guide;
+
+    res.json({
+      status: 'success',
+      data: {
+        guide: {
+          ...guideData,
+          ...stats
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Get guide profile error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error fetching guide profile',
+      error: error.message
+    });
+  }
+});
+
 module.exports = router;

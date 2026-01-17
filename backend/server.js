@@ -35,6 +35,8 @@ app.use('/api/users', require('./src/routes/userRoutes'));
 app.use('/api/tours', require('./src/routes/tourRoutes'));
 app.use('/api/upload', require('./src/routes/uploadRoutes')); 
 app.use('/api/weather', require('./src/routes/weatherRoutes'));
+app.use('/api/profile', require('./src/routes/profileRoutes')); 
+
 
 
 
