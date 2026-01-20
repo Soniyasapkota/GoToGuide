@@ -1,10 +1,34 @@
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, LogOut, Plus, Calendar, DollarSign, Users, TrendingUp, CheckCircle } from 'lucide-react';
+import { MapPin, LogOut, Plus, Calendar, DollarSign, Users, TrendingUp, CheckCircle, MessageCircle, Bell } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useSocket } from '../context/SocketContext';
+import axios from '../config/axiosConfig';
 
 const GuideDashboard = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { newMessageRequest } = useSocket();
+  const [unreadRequests, setUnreadRequests] = useState(0);
+
+  useEffect(() => {
+    fetchUnreadRequests();
+  }, []);
+
+  useEffect(() => {
+    if (newMessageRequest) {
+      setUnreadRequests(prev => prev + 1);
+    }
+  }, [newMessageRequest]);
+
+  const fetchUnreadRequests = async () => {
+    try {
+      const response = await axios.get('/api/messages/requests/pending');
+      setUnreadRequests(response.data.data.requests.length);
+    } catch (error) {
+      console.error('Failed to fetch requests:', error);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
@@ -19,8 +43,24 @@ const GuideDashboard = () => {
           <nav className="hidden md:flex items-center space-x-6">
             <button onClick={() => navigate('/guide/my-tours')} className="text-gray-600 hover:text-orange-600">My Tours</button>
             <button onClick={() => navigate('/guide/bookings')} className="text-gray-600 hover:text-orange-600">Bookings</button>
+            
+            {/* Message Requests with Badge */}
+            <button 
+              onClick={() => navigate('/guide/message-requests')} 
+              className="text-gray-600 hover:text-orange-600 relative"
+            >
+              <div className="flex items-center space-x-1">
+                <MessageCircle className="w-5 h-5" />
+                <span>Messages</span>
+                {unreadRequests > 0 && (
+                  <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
+                    {unreadRequests}
+                  </span>
+                )}
+              </div>
+            </button>
+            
             <button onClick={() => navigate('/guide/earnings')} className="text-gray-600 hover:text-orange-600">Earnings</button>
-            <button onClick={() => navigate('/guide/messages')} className="text-gray-600 hover:text-orange-600">Messages</button>
             <button onClick={() => navigate('/guide/profile')} className="text-gray-600 hover:text-orange-600">Profile</button>
           </nav>
 
@@ -95,14 +135,22 @@ const GuideDashboard = () => {
             <div className="text-gray-600 text-sm">Total Earnings</div>
           </div>
 
-          <div className="bg-white rounded-xl shadow-sm p-6">
+          <div 
+            onClick={() => navigate('/guide/message-requests')}
+            className="bg-white rounded-xl shadow-sm p-6 cursor-pointer hover:shadow-lg transition-shadow relative"
+          >
             <div className="flex items-center justify-between mb-4">
               <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <TrendingUp className="w-6 h-6 text-purple-600" />
+                <MessageCircle className="w-6 h-6 text-purple-600" />
               </div>
+              {unreadRequests > 0 && (
+                <span className="absolute top-4 right-4 bg-red-500 text-white text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                  {unreadRequests}
+                </span>
+              )}
             </div>
-            <div className="text-2xl font-bold text-gray-900 mb-1">0.0</div>
-            <div className="text-gray-600 text-sm">Average Rating</div>
+            <div className="text-2xl font-bold text-gray-900 mb-1">{unreadRequests}</div>
+            <div className="text-gray-600 text-sm">Pending Requests</div>
           </div>
         </div>
 
@@ -178,6 +226,18 @@ const GuideDashboard = () => {
                 Create New Tour
               </button>
               <button 
+                onClick={() => navigate('/guide/message-requests')}
+                className="w-full text-left px-4 py-3 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium transition-colors flex items-center"
+              >
+                <MessageCircle className="w-5 h-5 mr-3" />
+                View Message Requests
+                {unreadRequests > 0 && (
+                  <span className="ml-auto bg-purple-600 text-white text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                    {unreadRequests}
+                  </span>
+                )}
+              </button>
+              <button 
                 onClick={() => navigate('/guide/bookings')}
                 className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-medium transition-colors flex items-center"
               >
@@ -193,7 +253,7 @@ const GuideDashboard = () => {
               </button>
               <button 
                 onClick={() => navigate('/guide/profile')}
-                className="w-full text-left px-4 py-3 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium transition-colors flex items-center"
+                className="w-full text-left px-4 py-3 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-lg font-medium transition-colors flex items-center"
               >
                 <Users className="w-5 h-5 mr-3" />
                 Update Profile

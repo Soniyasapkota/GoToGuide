@@ -2,11 +2,17 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const http = require('http'); // NEW
+const { initializeSocket } = require('./src/config/socket'); // NEW
 
 const { connectDB } = require('./src/config/database');
 const { verifyEmailConfig } = require('./src/utils/emailUtils');
 
 const app = express();
+const server = http.createServer(app); // NEW: Create HTTP server
+
+// Initialize Socket.io - NEW
+initializeSocket(server);
 
 // CORS
 app.use(cors({
@@ -19,7 +25,6 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Static uploads
-// Serve uploaded files
 app.use(
   '/uploads',
   express.static(path.join(__dirname, 'src', 'uploads'))
@@ -35,10 +40,8 @@ app.use('/api/users', require('./src/routes/userRoutes'));
 app.use('/api/tours', require('./src/routes/tourRoutes'));
 app.use('/api/upload', require('./src/routes/uploadRoutes')); 
 app.use('/api/weather', require('./src/routes/weatherRoutes'));
-app.use('/api/profile', require('./src/routes/profileRoutes')); 
-
-
-
+app.use('/api/profile', require('./src/routes/profileRoutes'));
+app.use('/api/messages', require('./src/routes/messageRoutes'));
 
 // Health
 app.get('/api/health', (req, res) => {
@@ -64,8 +67,10 @@ const PORT = process.env.PORT || 4000;
 const startServer = async () => {
   try {
     await connectDB();
-    app.listen(PORT, () => {
+    // UPDATED: Use server.listen instead of app.listen
+    server.listen(PORT, () => {
       console.log(`🚀 Server running on http://localhost:${PORT}`);
+      console.log(`🔌 Socket.io initialized`);
     });
   } catch (err) {
     console.error('❌ Server failed to start:', err);

@@ -36,6 +36,11 @@ enum WithdrawalStatus {
   APPROVED
   REJECTED
 }
+enum MessageRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
 
 model User {
   id                String             @id @default(uuid())
@@ -66,6 +71,8 @@ model User {
   withdrawalRequests Withdrawal[]
   sentMessages      Message[]          @relation("SentMessages")
   receivedMessages  Message[]          @relation("ReceivedMessages")
+  touristMessageRequests  MessageRequest[]   @relation("TouristRequests")
+  guideMessageRequests    MessageRequest[]   @relation("GuideRequests")
 
   @@map("users")
 }
@@ -187,7 +194,22 @@ model Message {
 
   @@map("messages")
 }
+model MessageRequest {
+  id          String               @id @default(uuid())
+  touristId   String
+  guideId     String
+  message     String?
+  status      MessageRequestStatus @default(PENDING)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
 
+  // Relations
+  tourist     User                 @relation("TouristRequests", fields: [touristId], references: [id], onDelete: Cascade)
+  guide       User                 @relation("GuideRequests", fields: [guideId], references: [id], onDelete: Cascade)
+
+  @@unique([touristId, guideId])
+  @@map("message_requests")
+}
 model EmergencyContact {
   id          String   @id @default(uuid())
   name        String

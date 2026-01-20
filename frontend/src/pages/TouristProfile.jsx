@@ -148,7 +148,7 @@ const TouristProfile = () => {
           </div>
           
           <nav className="hidden md:flex items-center space-x-6">
-            <button onClick={() => navigate('/dashboard')} className="text-gray-600 hover:text-orange-600">Dashboard</button>
+            <button onClick={() => navigate('/tourist/dashboard')} className="text-gray-600 hover:text-orange-600">Dashboard</button>
             <button onClick={() => navigate('/tours')} className="text-gray-600 hover:text-orange-600">Browse Tours</button>
             <button className="text-orange-600 font-semibold">Profile</button>
           </nav>

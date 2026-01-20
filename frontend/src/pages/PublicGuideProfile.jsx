@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import LocationSharingModal from '../components/LocationSharingModal';
 import { 
   MapPin, 
   LogOut, 
@@ -28,8 +29,7 @@ const PublicGuideProfile = () => {
   const [guide, setGuide] = useState(null);
   const [guideTours, setGuideTours] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showLocationShare, setShowLocationShare] = useState(false);
-  const [sharingLocation, setSharingLocation] = useState(false);
+  const [showLocationModal, setShowLocationModal] = useState(false);
 
   useEffect(() => {
     fetchGuideProfile();
@@ -59,71 +59,11 @@ const PublicGuideProfile = () => {
   };
 
   const handleChatWithGuide = () => {
-    // Navigate to chat/messages page with guide ID
     navigate(`/messages/${guideId}`, { state: { guideName: guide?.name } });
   };
 
-  const handleShareLocation = () => {
-    if (!navigator.geolocation) {
-      toast.error('Geolocation is not supported by your browser');
-      return;
-    }
-
-    setSharingLocation(true);
-    
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        
-        try {
-          // Send location to guide via message or API
-          await axios.post('/api/messages/share-location', {
-            recipientId: guideId,
-            location: {
-              lat: latitude,
-              lng: longitude,
-              timestamp: new Date().toISOString()
-            }
-          });
-          
-          toast.success('Location shared with guide!');
-          setShowLocationShare(false);
-        } catch (error) {
-          console.error('Failed to share location:', error);
-          toast.error('Failed to share location');
-        } finally {
-          setSharingLocation(false);
-        }
-      },
-      (error) => {
-        console.error('Geolocation error:', error);
-        toast.error('Unable to get your location');
-        setSharingLocation(false);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 5000,
-        maximumAge: 0
-      }
-    );
-  };
-
-  const handleViewOnMap = () => {
-    if (!navigator.geolocation) {
-      toast.error('Geolocation is not supported');
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        const mapsUrl = `https://www.google.com/maps/dir/${latitude},${longitude}/@${latitude},${longitude},15z`;
-        window.open(mapsUrl, '_blank');
-      },
-      (error) => {
-        toast.error('Unable to get your location');
-      }
-    );
+  const handleOpenLocationSharing = () => {
+    setShowLocationModal(true);
   };
 
   if (loading) {
@@ -225,48 +165,13 @@ const PublicGuideProfile = () => {
                   <span>Chat with Guide</span>
                 </button>
                 <button
-                  onClick={() => setShowLocationShare(!showLocationShare)}
+                  onClick={handleOpenLocationSharing}
                   className="flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-semibold transition-colors"
                 >
                   <Navigation className="w-5 h-5" />
                   <span>Share Location</span>
                 </button>
               </div>
-
-              {/* Location Share Options */}
-              {showLocationShare && (
-                <div className="mt-4 p-4 bg-white rounded-lg border border-blue-200">
-                  <p className="text-sm text-gray-700 mb-4">
-                    Share your current location with {guide.name} to help them find you or plan your tour route.
-                  </p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={handleShareLocation}
-                      disabled={sharingLocation}
-                      className="flex items-center justify-center space-x-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-4 py-2 rounded-lg font-semibold transition-colors"
-                    >
-                      {sharingLocation ? (
-                        <>
-                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          <span>Sharing...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Navigation className="w-4 h-4" />
-                          <span>Send Location</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      onClick={handleViewOnMap}
-                      className="flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-semibold transition-colors"
-                    >
-                      <Globe className="w-4 h-4" />
-                      <span>View on Map</span>
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -425,6 +330,16 @@ const PublicGuideProfile = () => {
           </div>
         </div>
       </div>
+
+      {/* Location Sharing Modal */}
+      <LocationSharingModal
+        isOpen={showLocationModal}
+        onClose={() => setShowLocationModal(false)}
+        partnerId={guideId}
+        partnerName={guide?.name}
+        myName={user?.name}
+        myRole={user?.role}
+      />
     </div>
   );
 };

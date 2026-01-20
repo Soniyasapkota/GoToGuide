@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
+import { SocketProvider } from './context/SocketContext'; // ADD THIS
 import ProtectedRoute from './components/ProtectedRoute';
 
 // Pages
@@ -28,145 +29,167 @@ import TouristProfile from './pages/TouristProfile';
 import GuideProfile from './pages/GuideProfile';
 import AdminProfile from './pages/AdminProfile';
 
-// NEW: Public Guide Profile & Messages
+// Public Guide Profile & Messages
 import PublicGuideProfile from './pages/PublicGuideProfile';
+import RealTimeMessagesPage from './pages/RealTimeMessagesPage'; // UPDATED
+import GuideMessageRequests from './pages/GuideMessageRequests'; // NEW
 
 
 function App() {
   return (
     <AuthProvider>
-      <Router>
-        <Toaster position="top-right" />
-        <Routes>
-          {/* Public Routes */}
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/get-started" element={<GetStarted />} />
-          <Route path="/register/:role" element={<Register />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/verify-email/:token" element={<VerifyEmail />} />
+      <SocketProvider>  {/* ADD THIS - WRAP EVERYTHING */}
+        <Router>
+          <Toaster position="top-right" />
+          <Routes>
+            {/* Public Routes */}
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/get-started" element={<GetStarted />} />
+            <Route path="/register/:role" element={<Register />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
-          {/* Tour Routes - Public for viewing */}
-          <Route path="/tours" element={<TourList />} />
-          <Route path="/tours/:tourId" element={<TourDetail />} />
+            {/* Tour Routes - Public for viewing */}
+            <Route path="/tours" element={<TourList />} />
+            <Route path="/tours/:tourId" element={<TourDetail />} />
 
-          {/* NEW: Public Guide Profile - Tourists can view */}
-          <Route
-            path="/guide/public/:guideId"
-            element={
-              <ProtectedRoute role="TOURIST">
-                <PublicGuideProfile />
-              </ProtectedRoute>
-            }
-          />
+            {/* Public Guide Profile - Tourists can view */}
+            <Route
+              path="/guide/public/:guideId"
+              element={
+                <ProtectedRoute role="TOURIST">
+                  <PublicGuideProfile />
+                </ProtectedRoute>
+              }
+            />
 
-         
+            {/* Messages/Chat Page - UPDATED */}
+            <Route
+              path="/messages/:userId"
+              element={
+                <ProtectedRoute>
+                  <RealTimeMessagesPage />
+                </ProtectedRoute>
+              }
+            />
 
-          {/* Protected: Guide Pending Verification */}
-          <Route
-            path="/pending-verification"
-            element={
-              <ProtectedRoute role="GUIDE" requiresEmailVerified>
-                <PendingVerification />
-              </ProtectedRoute>
-            }
-          />
-          
-          {/* Protected: Tourist Routes */}
-          <Route
-            path="/tourist/dashboard"
-            element={
-              <ProtectedRoute role="TOURIST">
-                <TouristDashboard />
-              </ProtectedRoute>
-            }
-          />
+            {/* Guide Message Requests - NEW */}
+            <Route
+              path="/guide/message-requests"
+              element={
+                <ProtectedRoute role="GUIDE">
+                  <GuideMessageRequests />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route
-            path="/tourist/profile"
-            element={
-              <ProtectedRoute role="TOURIST">
-                <TouristProfile />
-              </ProtectedRoute>
-            }
-          />
-          
-          {/* Protected: Guide Routes */}
-          <Route
-            path="/guide/dashboard"
-            element={
-              <ProtectedRoute role="GUIDE">
-                <GuideDashboard />
-              </ProtectedRoute>
-            }
-          />
+            {/* Protected: Guide Pending Verification */}
+            <Route
+              path="/pending-verification"
+              element={
+                <ProtectedRoute role="GUIDE" requiresEmailVerified>
+                  <PendingVerification />
+                </ProtectedRoute>
+              }
+            />
+            
+            {/* Protected: Tourist Routes */}
+            <Route
+              path="/tourist/dashboard"
+              element={
+                <ProtectedRoute role="TOURIST">
+                  <TouristDashboard />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route
-            path="/guide/create-tour"
-            element={
-              <ProtectedRoute role="GUIDE">
-                <CreateTour />
-              </ProtectedRoute>
-            }
-          />
+            <Route
+              path="/tourist/profile"
+              element={
+                <ProtectedRoute role="TOURIST">
+                  <TouristProfile />
+                </ProtectedRoute>
+              }
+            />
+            
+            {/* Protected: Guide Routes */}
+            <Route
+              path="/guide/dashboard"
+              element={
+                <ProtectedRoute role="GUIDE">
+                  <GuideDashboard />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route
-            path="/guide/my-tours"
-            element={
-              <ProtectedRoute role="GUIDE">
-                <MyTours />
-              </ProtectedRoute>
-            }
-          />
+            <Route
+              path="/guide/create-tour"
+              element={
+                <ProtectedRoute role="GUIDE">
+                  <CreateTour />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route
-            path="/guide/tours/edit/:tourId"
-            element={
-              <ProtectedRoute role="GUIDE">
-                <EditTour />
-              </ProtectedRoute>
-            }
-          />
+            <Route
+              path="/guide/my-tours"
+              element={
+                <ProtectedRoute role="GUIDE">
+                  <MyTours />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route
-            path="/guide/profile"
-            element={
-              <ProtectedRoute role="GUIDE">
-                <GuideProfile />
-              </ProtectedRoute>
-            }
-          />
-          
-          {/* Protected: Admin Routes */}
-          <Route
-            path="/admin/dashboard"
-            element={
-              <ProtectedRoute role="ADMIN">
-                <AdminDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/tours"
-            element={
-              <ProtectedRoute role="ADMIN">
-                <AdminTourVerification />
-              </ProtectedRoute>
-            }
-          />
+            <Route
+              path="/guide/tours/edit/:tourId"
+              element={
+                <ProtectedRoute role="GUIDE">
+                  <EditTour />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route
-            path="/admin/profile"
-            element={
-              <ProtectedRoute role="ADMIN">
-                <AdminProfile />
-              </ProtectedRoute>
-            }
-          />
+            <Route
+              path="/guide/profile"
+              element={
+                <ProtectedRoute role="GUIDE">
+                  <GuideProfile />
+                </ProtectedRoute>
+              }
+            />
+            
+            {/* Protected: Admin Routes */}
+            <Route
+              path="/admin/dashboard"
+              element={
+                <ProtectedRoute role="ADMIN">
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/tours"
+              element={
+                <ProtectedRoute role="ADMIN">
+                  <AdminTourVerification />
+                </ProtectedRoute>
+              }
+            />
 
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Router>
+            <Route
+              path="/admin/profile"
+              element={
+                <ProtectedRoute role="ADMIN">
+                  <AdminProfile />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Router>
+      </SocketProvider>  {/* ADD THIS - CLOSING TAG */}
     </AuthProvider>
   );
 }
