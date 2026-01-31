@@ -39,4 +39,105 @@ router.get('/tours/:tourId', getTourDetailsAdmin);
 router.put('/tours/:tourId/approve', approveTour);
 router.put('/tours/:tourId/reject', rejectTour);
 
+// Get Admin Revenue Summary
+router.get('/revenue', authenticateToken, authorizeRole('ADMIN'), async (req, res) => {
+  try {
+    const revenue = await prisma.adminRevenue.findMany({
+      include: {
+        booking: {
+          include: {
+            tour: true,
+            tourist: { select: { name: true, email: true } },
+            guide: { select: { name: true, email: true } }
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const totalRevenue = revenue.reduce(
+      (sum, r) => sum + parseFloat(r.amount), 0
+    );
+
+    res.json({
+      status: 'success',
+      data: {
+        totalRevenue,
+        transactions: revenue.length,
+        revenue
+      }
+    });
+
+  } catch (error) {
+    console.error('Get revenue error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to fetch revenue'
+    });
+  }
+});
+
+// Get Pending Withdrawals
+router.get('/withdrawals/pending', authenticateToken, authorizeRole('ADMIN'), async (req, res) => {
+  try {
+    const withdrawals = await prisma.withdrawal.findMany({
+      where: { status: 'PENDING' },
+      include: {
+        guide: { select: { id: true, name: true, email: true, phone: true } }
+      },
+      orderBy: { createdAt: 'asc' }
+    });
+
+    res.json({
+      status: 'success',
+      data: { withdrawals }
+    });
+
+  } catch (error) {
+    console.error('Get pending withdrawals error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to fetch withdrawals'
+    });
+  }
+});
+
+// Approve/Reject Withdrawal
+router.put('/withdrawals/:id/:action', authenticateToken, authorizeRole('ADMIN'), async (req, res) => {
+  try {
+    const { id, action } = req.params;
+    const { rejectionReason } = req.body;
+
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid action'
+      });
+    }
+
+    const withdrawal = await prisma.withdrawal.update({
+      where: { id },
+      data: {
+        status: action === 'approve' ? 'APPROVED' : 'REJECTED',
+        reviewedBy: req.user.userId,
+        reviewedAt: new Date(),
+        rejectionReason: action === 'reject' ? rejectionReason : null
+      }
+    });
+
+    res.json({
+      status: 'success',
+      message: `Withdrawal ${action}d`,
+      data: { withdrawal }
+    });
+
+  } catch (error) {
+    console.error('Update withdrawal error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to update withdrawal'
+    });
+  }
+});
+
 module.exports = router;
