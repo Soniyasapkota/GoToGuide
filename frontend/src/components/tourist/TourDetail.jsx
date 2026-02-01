@@ -688,11 +688,17 @@ const TourDetail = () => {
                 </div>
 
                 <button
-                  onClick={() => toast.success('Booking flow coming soon')}
-                  className="w-full bg-orange-600 hover:bg-orange-700 text-white py-4 rounded-xl font-bold transition-colors shadow-lg hover:shadow-xl"
-                >
-                  Book Now
-                </button>
+          onClick={() => {
+         if (user?.role === 'TOURIST') {
+         navigate(`/tours/${tourId}/book`);
+       } else {
+        toast.error('Only tourists can book tours');
+      }
+     }}
+       disabled={!booking.date || !isDateBookable(booking.date)}
+        className="w-full bg-orange-600 hover:bg-orange-700 disabled:bg-gray-400 text-white py-4 rounded-xl font-bold transition-colors shadow-lg hover:shadow-xl">
+        Book Now
+        </button>
               </>
             ) : (
               <div className="text-center">
