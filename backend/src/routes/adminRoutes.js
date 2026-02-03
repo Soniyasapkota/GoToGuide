@@ -40,7 +40,7 @@ router.put('/tours/:tourId/approve', approveTour);
 router.put('/tours/:tourId/reject', rejectTour);
 
 // Get Admin Revenue Summary
-router.get('/revenue', authenticateToken, authorizeRole('ADMIN'), async (req, res) => {
+router.get('/revenue', authenticate, authorizeRoles('ADMIN'), async (req, res) => {
   try {
     const revenue = await prisma.adminRevenue.findMany({
       include: {
@@ -78,7 +78,7 @@ router.get('/revenue', authenticateToken, authorizeRole('ADMIN'), async (req, re
 });
 
 // Get Pending Withdrawals
-router.get('/withdrawals/pending', authenticateToken, authorizeRole('ADMIN'), async (req, res) => {
+router.get('/withdrawals/pending', authenticate, authorizeRoles('ADMIN'), async (req, res) => {
   try {
     const withdrawals = await prisma.withdrawal.findMany({
       where: { status: 'PENDING' },
@@ -103,7 +103,7 @@ router.get('/withdrawals/pending', authenticateToken, authorizeRole('ADMIN'), as
 });
 
 // Approve/Reject Withdrawal
-router.put('/withdrawals/:id/:action', authenticateToken, authorizeRole('ADMIN'), async (req, res) => {
+router.put('/withdrawals/:id/:action', authenticate, authorizeRoles('ADMIN'), async (req, res) => {
   try {
     const { id, action } = req.params;
     const { rejectionReason } = req.body;

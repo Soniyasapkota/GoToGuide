@@ -9,7 +9,6 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")   // runtime (restricted user)
   directUrl  = env("DIRECT_URL")     // migrations (owner)
-
 }
 
 enum UserRole {
@@ -31,11 +30,29 @@ enum BookingStatus {
   CANCELLED
 }
 
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 enum WithdrawalStatus {
   PENDING
   APPROVED
   REJECTED
+  COMPLETED
 }
+
 enum MessageRequestStatus {
   PENDING
   ACCEPTED
@@ -67,8 +84,9 @@ model User {
   // Relations
   guideTours        Tour[]             @relation("GuideTours")
   touristBookings   Booking[]          @relation("TouristBookings")
+  guideBookings     Booking[]          @relation("GuideBookings")
   reviews           Review[]
-  withdrawalRequests Withdrawal[]
+  withdrawalRequests Withdrawal[]      @relation("GuideWithdrawals")
   sentMessages      Message[]          @relation("SentMessages")
   receivedMessages  Message[]          @relation("ReceivedMessages")
   touristMessageRequests  MessageRequest[]   @relation("TouristRequests")
@@ -95,6 +113,11 @@ model Tour {
   verificationStatus VerificationStatus @default(PENDING)
   isActive         Boolean            @default(true)
   guideId          String
+  
+  // Review aggregates (for performance)
+  averageRating    Float              @default(0)
+  reviewCount      Int                @default(0)
+  
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
@@ -104,46 +127,106 @@ model Tour {
   reviews          Review[]
   availability     TourAvailability[] 
 
-
   @@map("tours")
 }
-// NEW MODEL for tour availability
+
 model TourAvailability {
   id          String   @id @default(uuid())
   tourId      String
   startDate   DateTime
   endDate     DateTime
-  isBooked    Boolean  @default(false)
   maxBookings Int      @default(1)
-  currentBookings Int  @default(0)
+  
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   // Relations
   tour        Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  bookings    Booking[]
 
   @@map("tour_availability")
 }
 
 model Booking {
-  id               String        @id @default(uuid())
-  tourId           String
-  touristId        String
-  numberOfPeople   Int
-  totalAmount      Decimal       @db.Decimal(10, 2)
-  bookingDate      DateTime
-  status           BookingStatus @default(PENDING)
-  paymentVerified  Boolean       @default(false)
-  notes            String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-
+  id                String   @id @default(uuid())
+  bookingReference  String   @unique @default(uuid())
+  
   // Relations
-  tour             Tour          @relation(fields: [tourId], references: [id], onDelete: Cascade)
-  tourist          User          @relation("TouristBookings", fields: [touristId], references: [id], onDelete: Cascade)
+  tourId           String
+  tour             Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  
+  touristId        String
+  tourist          User     @relation("TouristBookings", fields: [touristId], references: [id], onDelete: Cascade)
+  
+  guideId          String
+  guide            User     @relation("GuideBookings", fields: [guideId], references: [id], onDelete: Cascade)
+  
+  availabilityId   String
+  availability     TourAvailability @relation(fields: [availabilityId], references: [id], onDelete: Cascade)
+  
+  // Booking Details
+  startDate        DateTime
+  endDate          DateTime
+  numberOfPeople   Int      @default(1)
+  
+  // Pricing
+  pricePerPerson   Decimal  @db.Decimal(10, 2)
+  totalAmount      Decimal  @db.Decimal(10, 2)
+  platformFee      Decimal  @db.Decimal(10, 2) // Admin commission (15%)
+  guideEarnings    Decimal  @db.Decimal(10, 2) // Guide gets (85%)
+  
+  // Status
+  status           BookingStatus @default(PENDING)
+  paymentStatus    PaymentStatus @default(PENDING)
+  paymentIntentId  String?  @unique
+  
+  // Cancellation
+  cancellationReason String?
+  cancelledAt        DateTime?
+  refundAmount       Decimal?  @db.Decimal(10, 2)
+  refundStatus       RefundStatus?
+  
+  // Special Requests
+  specialRequests  String?
+  
+  // Timestamps
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  // Relations
+  payment          Payment?
   review           Review?
-
+  
+  @@index([touristId])
+  @@index([guideId])
+  @@index([tourId])
+  @@index([status])
+  @@index([bookingReference])
   @@map("bookings")
+}
+
+model Payment {
+  id              String   @id @default(uuid())
+  
+  bookingId       String   @unique
+  booking         Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  
+  amount          Decimal  @db.Decimal(10, 2)
+  currency        String   @default("usd")
+  
+  // Payment Gateway IDs (supports both Stripe and Khalti)
+  stripePaymentIntentId String?  @unique
+  stripeChargeId        String?
+  
+  status          PaymentStatus @default(PENDING)
+  paymentMethod   String?  // 'stripe' or 'khalti'
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([bookingId])
+  @@index([stripePaymentIntentId])
+  @@map("payments")
 }
 
 model Review {
@@ -165,19 +248,49 @@ model Review {
 }
 
 model Withdrawal {
-  id          String           @id @default(uuid())
-  guideId     String
-  amount      Decimal          @db.Decimal(10, 2)
-  status      WithdrawalStatus @default(PENDING)
-  bankDetails Json
-  processedAt DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-
-  // Relations
-  guide       User             @relation(fields: [guideId], references: [id], onDelete: Cascade)
-
+  id              String   @id @default(uuid())
+  
+  guideId         String
+  guide           User     @relation("GuideWithdrawals", fields: [guideId], references: [id], onDelete: Cascade)
+  
+  amount          Decimal  @db.Decimal(10, 2)
+  status          WithdrawalStatus @default(PENDING)
+  
+  // Bank Details
+  accountName     String
+  accountNumber   String
+  bankName        String
+  swiftCode       String?
+  
+  // Admin Review
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+  
+  // Transfer
+  transferredAt   DateTime?
+  transactionRef  String?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([guideId])
+  @@index([status])
   @@map("withdrawals")
+}
+
+model AdminRevenue {
+  id              String   @id @default(uuid())
+  
+  bookingId       String
+  
+  amount          Decimal  @db.Decimal(10, 2)
+  source          String   @default("platform_fee")
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([createdAt])
+  @@map("admin_revenue")
 }
 
 model Message {
@@ -194,6 +307,7 @@ model Message {
 
   @@map("messages")
 }
+
 model MessageRequest {
   id          String               @id @default(uuid())
   touristId   String
@@ -210,6 +324,7 @@ model MessageRequest {
   @@unique([touristId, guideId])
   @@map("message_requests")
 }
+
 model EmergencyContact {
   id          String   @id @default(uuid())
   name        String

@@ -42,6 +42,8 @@ app.use('/api/upload', require('./src/routes/uploadRoutes'));
 app.use('/api/weather', require('./src/routes/weatherRoutes'));
 app.use('/api/profile', require('./src/routes/profileRoutes'));
 app.use('/api/messages', require('./src/routes/messageRoutes'));
+app.use('/api/bookings', require('./src/routes/bookingRoutes'));
+//app.use('/api/withdrawals', require('./src/routes/withdrawalRoutes'));
 
 // Health
 app.get('/api/health', (req, res) => {

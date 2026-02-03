@@ -59,9 +59,7 @@ const createTour = async (req, res) => {
           create: parsedAvailability.map(slot => ({
             startDate: new Date(slot.startDate),
             endDate: new Date(slot.endDate),
-            maxBookings: parseInt(slot.maxBookings),
-            currentBookings: 0,
-            isBooked: false
+            maxBookings: parseInt(slot.maxBookings)
           }))
         }
       },
@@ -449,8 +447,7 @@ const updateTour = async (req, res) => {
           startDate: new Date(slot.startDate),
           endDate: new Date(slot.endDate),
           maxBookings: parseInt(slot.maxBookings),
-          currentBookings: slot.currentBookings || 0,
-          isBooked: slot.isBooked || false
+         
         }))
       };
     }
