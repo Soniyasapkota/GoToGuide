@@ -3,21 +3,30 @@ const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
 const { authenticateToken, authorizeRole } = require('../middleware/authMiddleware');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const paypal = require('@paypal/checkout-server-sdk');
+const paypalClient = require('../config/paypalConfig');
 
 const prisma = new PrismaClient();
-const PLATFORM_FEE_PERCENTAGE = 15; // 15% platform fee
+const PLATFORM_FEE_PERCENTAGE = 15;
 
-// Create Booking & Payment Intent
+// Create Booking (Supports both PayPal and Stripe)
 router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, res) => {
   try {
-    const { tourId, availabilityId, numberOfPeople, startDate, specialRequests } = req.body;
+    const { tourId, availabilityId, numberOfPeople, startDate, specialRequests, paymentMethod } = req.body;
     const touristId = req.user.userId;
 
     // Validate inputs
-    if (!tourId || !availabilityId || !numberOfPeople || !startDate) {
+    if (!tourId || !availabilityId || !numberOfPeople || !startDate || !paymentMethod) {
       return res.status(400).json({
         status: 'error',
         message: 'Missing required fields'
+      });
+    }
+
+    if (!['paypal', 'stripe'].includes(paymentMethod)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid payment method. Choose "paypal" or "stripe"'
       });
     }
 
@@ -60,7 +69,7 @@ router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, 
       });
     }
 
-    // Check if tour is ongoing or past
+    // Check if tour is ongoing
     const availabilityStart = new Date(availability.startDate);
     const availabilityEnd = new Date(availability.endDate);
     if (today >= availabilityStart && today <= availabilityEnd) {
@@ -96,19 +105,7 @@ router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, 
     const platformFee = totalAmount * (PLATFORM_FEE_PERCENTAGE / 100);
     const guideEarnings = totalAmount - platformFee;
 
-    // Create Stripe Payment Intent
-    const paymentIntent = await stripe.paymentIntents.create({
-      amount: Math.round(totalAmount * 100), // Convert to cents
-      currency: 'usd',
-      metadata: {
-        tourId,
-        touristId,
-        guideId: tour.guideId,
-        numberOfPeople: numberOfPeople.toString()
-      }
-    });
-
-    // Create booking
+    // Create booking first
     const booking = await prisma.booking.create({
       data: {
         tourId,
@@ -123,7 +120,6 @@ router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, 
         platformFee,
         guideEarnings,
         specialRequests,
-        paymentIntentId: paymentIntent.id,
         status: 'PENDING',
         paymentStatus: 'PENDING'
       },
@@ -134,11 +130,74 @@ router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, 
       }
     });
 
+    // Prepare payment data based on method
+    let paymentData = {};
+
+    if (paymentMethod === 'stripe') {
+      // Create Stripe Payment Intent
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: Math.round(totalAmount * 100), // Convert to cents
+        currency: 'usd',
+        metadata: {
+          bookingId: booking.id,
+          tourId,
+          touristId,
+          guideId: tour.guideId,
+          numberOfPeople: numberOfPeople.toString()
+        }
+      });
+
+      await prisma.booking.update({
+        where: { id: booking.id },
+        data: { paymentIntentId: paymentIntent.id }
+      });
+
+      paymentData = {
+        method: 'stripe',
+        clientSecret: paymentIntent.client_secret
+      };
+
+    } else if (paymentMethod === 'paypal') {
+      // Create PayPal Order
+      const request = new paypal.orders.OrdersCreateRequest();
+      request.prefer("return=representation");
+      request.requestBody({
+        intent: 'CAPTURE',
+        purchase_units: [{
+          reference_id: booking.bookingReference,
+          description: tour.title,
+          amount: {
+            currency_code: 'USD',
+            value: totalAmount.toFixed(2)
+          }
+        }],
+        application_context: {
+          brand_name: 'GoToGuide',
+          landing_page: 'NO_PREFERENCE',
+          user_action: 'PAY_NOW',
+          return_url: `${process.env.FRONTEND_URL}/payment/success`,
+          cancel_url: `${process.env.FRONTEND_URL}/payment/cancel`
+        }
+      });
+
+      const order = await paypalClient.client().execute(request);
+
+      await prisma.booking.update({
+        where: { id: booking.id },
+        data: { paymentIntentId: order.result.id }
+      });
+
+      paymentData = {
+        method: 'paypal',
+        orderId: order.result.id
+      };
+    }
+
     res.json({
       status: 'success',
       data: {
         booking,
-        clientSecret: paymentIntent.client_secret
+        payment: paymentData
       }
     });
 
@@ -151,8 +210,8 @@ router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, 
   }
 });
 
-// Confirm Payment (Webhook or manual)
-router.post('/confirm-payment', authenticateToken, async (req, res) => {
+// Verify Stripe Payment
+router.post('/verify-stripe-payment', authenticateToken, async (req, res) => {
   try {
     const { bookingId, paymentIntentId } = req.body;
 
@@ -171,7 +230,6 @@ router.post('/confirm-payment', authenticateToken, async (req, res) => {
     const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
 
     if (paymentIntent.status === 'succeeded') {
-      // Update booking and create payment record
       const [updatedBooking, payment] = await prisma.$transaction([
         prisma.booking.update({
           where: { id: bookingId },
@@ -187,10 +245,9 @@ router.post('/confirm-payment', authenticateToken, async (req, res) => {
             stripePaymentIntentId: paymentIntentId,
             stripeChargeId: paymentIntent.charges.data[0]?.id,
             status: 'SUCCEEDED',
-            paymentMethod: paymentIntent.payment_method_types[0]
+            paymentMethod: 'stripe'
           }
         }),
-        // Record admin revenue
         prisma.adminRevenue.create({
           data: {
             bookingId,
@@ -213,10 +270,204 @@ router.post('/confirm-payment', authenticateToken, async (req, res) => {
     }
 
   } catch (error) {
-    console.error('Confirm payment error:', error);
+    console.error('Verify Stripe payment error:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to confirm payment'
+      message: 'Failed to verify payment'
+    });
+  }
+});
+
+// Verify PayPal Payment
+router.post('/verify-paypal-payment', authenticateToken, async (req, res) => {
+  try {
+    const { orderId, bookingReference } = req.body;
+
+    if (!orderId || !bookingReference) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Missing payment verification details'
+      });
+    }
+
+    const booking = await prisma.booking.findUnique({
+      where: { bookingReference }
+    });
+
+    if (!booking) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Booking not found'
+      });
+    }
+
+    try {
+      // Capture the PayPal order
+      const request = new paypal.orders.OrdersCaptureRequest(orderId);
+      request.requestBody({});
+      
+      const capture = await paypalClient.client().execute(request);
+
+      if (capture.result.status === 'COMPLETED') {
+        const [updatedBooking, payment] = await prisma.$transaction([
+          prisma.booking.update({
+            where: { id: booking.id },
+            data: {
+              status: 'CONFIRMED',
+              paymentStatus: 'SUCCEEDED'
+            }
+          }),
+          prisma.payment.create({
+            data: {
+              bookingId: booking.id,
+              amount: booking.totalAmount,
+              stripePaymentIntentId: orderId, // Reusing this field for PayPal order ID
+              status: 'SUCCEEDED',
+              paymentMethod: 'paypal'
+            }
+          }),
+          prisma.adminRevenue.create({
+            data: {
+              bookingId: booking.id,
+              amount: booking.platformFee,
+              source: 'platform_fee'
+            }
+          })
+        ]);
+
+        res.json({
+          status: 'success',
+          message: 'Payment verified successfully',
+          data: { booking: updatedBooking, payment }
+        });
+      } else {
+        throw new Error('Payment capture failed');
+      }
+
+    } catch (verifyError) {
+      console.error('PayPal verification error:', verifyError);
+      
+      await prisma.booking.update({
+        where: { id: booking.id },
+        data: {
+          status: 'CANCELLED',
+          paymentStatus: 'FAILED'
+        }
+      });
+
+      res.status(400).json({
+        status: 'error',
+        message: 'Payment verification failed'
+      });
+    }
+
+  } catch (error) {
+    console.error('Verify PayPal payment error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to verify payment'
+    });
+  }
+});
+
+// Cancel Booking (with refunds)
+router.post('/:bookingId/cancel', authenticateToken, async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+    const { reason } = req.body;
+    const userId = req.user.userId;
+
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { payment: true }
+    });
+
+    if (!booking) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Booking not found'
+      });
+    }
+
+    if (booking.touristId !== userId) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'Unauthorized'
+      });
+    }
+
+    if (booking.status === 'CANCELLED') {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Booking already cancelled'
+      });
+    }
+
+    // Check cancellation policy
+    const startDate = new Date(booking.startDate);
+    const now = new Date();
+    const hoursUntilTour = (startDate - now) / (1000 * 60 * 60);
+
+    if (hoursUntilTour < 24) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Cancellation not allowed less than 24 hours before tour start'
+      });
+    }
+
+    let refundAmount = 0;
+    if (hoursUntilTour >= 48) {
+      refundAmount = parseFloat(booking.totalAmount); // Full refund
+    } else if (hoursUntilTour >= 24) {
+      refundAmount = parseFloat(booking.totalAmount) * 0.5; // 50% refund
+    }
+
+    // Process refund based on payment method
+    if (booking.payment && refundAmount > 0) {
+      if (booking.payment.paymentMethod === 'stripe') {
+        await stripe.refunds.create({
+          payment_intent: booking.paymentIntentId,
+          amount: Math.round(refundAmount * 100)
+        });
+      } else if (booking.payment.paymentMethod === 'paypal') {
+        // PayPal refund
+        const request = new paypal.payments.CapturesRefundRequest(
+          booking.payment.stripeChargeId // This would be the capture ID
+        );
+        request.requestBody({
+          amount: {
+            value: refundAmount.toFixed(2),
+            currency_code: 'USD'
+          }
+        });
+        await paypalClient.client().execute(request);
+      }
+    }
+
+    // Update booking
+    const updatedBooking = await prisma.booking.update({
+      where: { id: bookingId },
+      data: {
+        status: 'CANCELLED',
+        cancellationReason: reason,
+        cancelledAt: new Date(),
+        refundAmount,
+        refundStatus: refundAmount > 0 ? 'PROCESSING' : null,
+        paymentStatus: refundAmount === parseFloat(booking.totalAmount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED'
+      }
+    });
+
+    res.json({
+      status: 'success',
+      message: `Booking cancelled. Refund: $${refundAmount.toFixed(2)}`,
+      data: { booking: updatedBooking }
+    });
+
+  } catch (error) {
+    console.error('Cancel booking error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to cancel booking'
     });
   }
 });
@@ -272,95 +523,6 @@ router.get('/guide-bookings', authenticateToken, authorizeRole('GUIDE'), async (
     res.status(500).json({
       status: 'error',
       message: 'Failed to fetch bookings'
-    });
-  }
-});
-
-// Cancel Booking
-router.post('/:bookingId/cancel', authenticateToken, async (req, res) => {
-  try {
-    const { bookingId } = req.params;
-    const { reason } = req.body;
-    const userId = req.user.userId;
-
-    const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: { payment: true }
-    });
-
-    if (!booking) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'Booking not found'
-      });
-    }
-
-    // Only tourist can cancel their booking
-    if (booking.touristId !== userId) {
-      return res.status(403).json({
-        status: 'error',
-        message: 'Unauthorized'
-      });
-    }
-
-    if (booking.status === 'CANCELLED') {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Booking already cancelled'
-      });
-    }
-
-    // Check cancellation policy (2 days before = full refund, 1 day before = 50%)
-    const startDate = new Date(booking.startDate);
-    const now = new Date();
-    const hoursUntilTour = (startDate - now) / (1000 * 60 * 60);
-
-    if (hoursUntilTour < 24) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Cancellation not allowed less than 24 hours before tour start'
-      });
-    }
-
-    let refundAmount = 0;
-    if (hoursUntilTour >= 48) {
-      refundAmount = parseFloat(booking.totalAmount); // Full refund
-    } else if (hoursUntilTour >= 24) {
-      refundAmount = parseFloat(booking.totalAmount) * 0.5; // 50% refund
-    }
-
-    // Process refund with Stripe
-    if (booking.payment && refundAmount > 0) {
-      await stripe.refunds.create({
-        payment_intent: booking.paymentIntentId,
-        amount: Math.round(refundAmount * 100)
-      });
-    }
-
-    // Update booking
-    const updatedBooking = await prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        status: 'CANCELLED',
-        cancellationReason: reason,
-        cancelledAt: new Date(),
-        refundAmount,
-        refundStatus: refundAmount > 0 ? 'PROCESSING' : null,
-        paymentStatus: refundAmount === parseFloat(booking.totalAmount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED'
-      }
-    });
-
-    res.json({
-      status: 'success',
-      message: `Booking cancelled. Refund: $${refundAmount.toFixed(2)}`,
-      data: { booking: updatedBooking }
-    });
-
-  } catch (error) {
-    console.error('Cancel booking error:', error);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to cancel booking'
     });
   }
 });
