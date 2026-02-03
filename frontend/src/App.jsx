@@ -34,6 +34,12 @@ import PublicGuideProfile from './pages/PublicGuideProfile';
 import RealTimeMessagesPage from './pages/RealTimeMessagesPage'; // UPDATED
 import GuideMessageRequests from './pages/GuideMessageRequests'; // NEW
 
+import BookingCheckout from './components/tourist/BookingCheckout';
+import TouristBookings from './pages/TouristBookings';
+import GuideBookings from './pages/GuideBookings';
+import GuideEarnings from './pages/GuideEarnings';
+import AdminRevenue from './pages/AdminRevenue';
+
 
 function App() {
   return (
@@ -184,6 +190,51 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
+            {/* Tourist routes */}
+                <Route
+                  path="/tours/:tourId/book"
+                  element={
+                    <ProtectedRoute role="TOURIST">
+                      <BookingCheckout />
+                    </ProtectedRoute>
+                  }
+                />
+
+                <Route
+                  path="/tourist/bookings"
+                  element={
+                    <ProtectedRoute role="TOURIST">
+                      <TouristBookings />
+                    </ProtectedRoute>
+                  }
+                />
+
+                <Route
+                  path="/guide/bookings"
+                  element={
+                    <ProtectedRoute role="GUIDE">
+                      <GuideBookings />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/guide/earnings"
+                  element={
+                    <ProtectedRoute role="GUIDE">
+                      <GuideEarnings />
+                    </ProtectedRoute>
+                  }
+                />
+
+                <Route
+                  path="/admin/revenue"
+                  element={
+                    <ProtectedRoute role="ADMIN">
+                      <AdminRevenue />
+                    </ProtectedRoute>
+                  }
+                />
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
