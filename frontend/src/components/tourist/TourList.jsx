@@ -4,6 +4,7 @@ import { Search, Filter, MapPin, Sliders, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import axios from '../../config/axiosConfig';
 import toast from 'react-hot-toast';
+import Layout from '../layout/Layout';
 import TourCard from '../tourist/TourCard';
 
 const TourList = () => {
@@ -68,6 +69,7 @@ const TourList = () => {
      UI
   ========================= */
   return (
+    <Layout>
     <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
       {/* Hero */}
       <div className="bg-gradient-to-r from-orange-600 to-amber-500 text-white py-16 shadow-lg">
@@ -213,6 +215,7 @@ const TourList = () => {
         )}
       </div>
     </div>
+    </Layout>
   );
 };
 

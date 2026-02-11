@@ -18,6 +18,7 @@ import LandingPage from './pages/LandingPage';
 // Tour Components
 import TourList from './components/tourist/TourList';
 import TourDetail from './components/tourist/TourDetail';
+import TouristMessages from './components/tourist/TouristMessages';
 import CreateTour from './components/guide/CreateTour';
 import MyTours from './components/guide/MyTours';
 import EditTour from './components/guide/EditTour';
@@ -209,6 +210,15 @@ function App() {
                     </ProtectedRoute>
                   }
                 />
+
+        <Route
+          path="/tourist/messages"
+           element={
+          <ProtectedRoute role="TOURIST">
+          <TouristMessages />
+        </ProtectedRoute>
+           }
+          />
 
                 <Route
                   path="/guide/bookings"
