@@ -172,8 +172,8 @@ model Booking {
   // Pricing
   pricePerPerson   Decimal  @db.Decimal(10, 2)
   totalAmount      Decimal  @db.Decimal(10, 2)
-  platformFee      Decimal  @db.Decimal(10, 2) // Admin commission (15%)
-  guideEarnings    Decimal  @db.Decimal(10, 2) // Guide gets (85%)
+  platformFee      Decimal  @db.Decimal(10, 2)
+  guideEarnings    Decimal  @db.Decimal(10, 2)
   
   // Status
   status           BookingStatus @default(PENDING)
@@ -196,6 +196,7 @@ model Booking {
   // Relations
   payment          Payment?
   review           Review?
+  adminRevenue     AdminRevenue[] // ADD THIS LINE
   
   @@index([touristId])
   @@index([guideId])
@@ -283,6 +284,7 @@ model AdminRevenue {
   id              String   @id @default(uuid())
   
   bookingId       String
+  booking         Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade) // ADD THIS LINE
   
   amount          Decimal  @db.Decimal(10, 2)
   source          String   @default("platform_fee")
@@ -290,8 +292,11 @@ model AdminRevenue {
   createdAt       DateTime @default(now())
   
   @@index([createdAt])
+  @@index([bookingId]) // ADD THIS INDEX
   @@map("admin_revenue")
 }
+
+
 
 model Message {
   id         String   @id @default(uuid())
