@@ -1,5 +1,8 @@
 const express = require('express');
 const router = express.Router();
+const { PrismaClient } = require('@prisma/client'); // ADD THIS LINE
+
+const prisma = new PrismaClient(); // ADD THIS LINE
 
 // Guide management
 const {
@@ -40,7 +43,7 @@ router.put('/tours/:tourId/approve', approveTour);
 router.put('/tours/:tourId/reject', rejectTour);
 
 // Get Admin Revenue Summary
-router.get('/revenue', authenticate, authorizeRoles('ADMIN'), async (req, res) => {
+router.get('/revenue', async (req, res) => {
   try {
     const revenue = await prisma.adminRevenue.findMany({
       include: {
@@ -78,7 +81,7 @@ router.get('/revenue', authenticate, authorizeRoles('ADMIN'), async (req, res) =
 });
 
 // Get Pending Withdrawals
-router.get('/withdrawals/pending', authenticate, authorizeRoles('ADMIN'), async (req, res) => {
+router.get('/withdrawals/pending', async (req, res) => {
   try {
     const withdrawals = await prisma.withdrawal.findMany({
       where: { status: 'PENDING' },
@@ -103,7 +106,7 @@ router.get('/withdrawals/pending', authenticate, authorizeRoles('ADMIN'), async 
 });
 
 // Approve/Reject Withdrawal
-router.put('/withdrawals/:id/:action', authenticate, authorizeRoles('ADMIN'), async (req, res) => {
+router.put('/withdrawals/:id/:action', async (req, res) => {
   try {
     const { id, action } = req.params;
     const { rejectionReason } = req.body;
@@ -119,7 +122,7 @@ router.put('/withdrawals/:id/:action', authenticate, authorizeRoles('ADMIN'), as
       where: { id },
       data: {
         status: action === 'approve' ? 'APPROVED' : 'REJECTED',
-        reviewedBy: req.user.userId,
+        reviewedBy: req.user.id, // Changed from userId to id
         reviewedAt: new Date(),
         rejectionReason: action === 'reject' ? rejectionReason : null
       }
