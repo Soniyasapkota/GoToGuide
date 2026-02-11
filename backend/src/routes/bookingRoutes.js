@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
-const { authenticateToken, authorizeRole } = require('../middleware/authMiddleware');
+const { authenticate, authorizeRoles } = require('../middleware/auth');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const paypal = require('@paypal/checkout-server-sdk');
 const paypalClient = require('../config/paypalConfig');
@@ -9,11 +9,13 @@ const paypalClient = require('../config/paypalConfig');
 const prisma = new PrismaClient();
 const PLATFORM_FEE_PERCENTAGE = 15;
 
+
+
 // Create Booking (Supports both PayPal and Stripe)
-router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, res) => {
+router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
   try {
     const { tourId, availabilityId, numberOfPeople, startDate, specialRequests, paymentMethod } = req.body;
-    const touristId = req.user.userId;
+    const touristId = req.user.id;
 
     // Validate inputs
     if (!tourId || !availabilityId || !numberOfPeople || !startDate || !paymentMethod) {
@@ -157,41 +159,12 @@ router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, 
         clientSecret: paymentIntent.client_secret
       };
 
-    } else if (paymentMethod === 'paypal') {
-      // Create PayPal Order
-      const request = new paypal.orders.OrdersCreateRequest();
-      request.prefer("return=representation");
-      request.requestBody({
-        intent: 'CAPTURE',
-        purchase_units: [{
-          reference_id: booking.bookingReference,
-          description: tour.title,
-          amount: {
-            currency_code: 'USD',
-            value: totalAmount.toFixed(2)
-          }
-        }],
-        application_context: {
-          brand_name: 'GoToGuide',
-          landing_page: 'NO_PREFERENCE',
-          user_action: 'PAY_NOW',
-          return_url: `${process.env.FRONTEND_URL}/payment/success`,
-          cancel_url: `${process.env.FRONTEND_URL}/payment/cancel`
-        }
-      });
-
-      const order = await paypalClient.client().execute(request);
-
-      await prisma.booking.update({
-        where: { id: booking.id },
-        data: { paymentIntentId: order.result.id }
-      });
-
-      paymentData = {
-        method: 'paypal',
-        orderId: order.result.id
-      };
-    }
+    }  else if (paymentMethod === 'paypal') {
+  // Don't create PayPal order here - it will be created by the frontend
+  paymentData = {
+    method: 'paypal'
+  };
+}
 
     res.json({
       status: 'success',
@@ -210,13 +183,83 @@ router.post('/create', authenticateToken, authorizeRole('TOURIST'), async (req, 
   }
 });
 
+
+router.post('/create-paypal-order', authenticate, async (req, res) => {
+  try {
+    const { bookingId } = req.body;
+    
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { tour: true }
+    });
+
+    if (!booking) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Booking not found'
+      });
+    }
+
+    if (booking.touristId !== req.user.id) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'Unauthorized'
+      });
+    }
+
+    // Create PayPal Order
+    const request = new paypal.orders.OrdersCreateRequest();
+    request.prefer("return=representation");
+    request.requestBody({
+      intent: 'CAPTURE',
+      purchase_units: [{
+        reference_id: booking.bookingReference,
+        description: booking.tour.title,
+        amount: {
+          currency_code: 'USD',
+          value: parseFloat(booking.totalAmount).toFixed(2)
+        }
+      }]
+    });
+
+    const order = await paypalClient.client().execute(request);
+
+    console.log("✅ PayPal Order Created:");
+console.log(JSON.stringify(order.result, null, 2));
+
+    // Update booking with PayPal order ID
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { paymentIntentId: order.result.id }
+    });
+
+    res.json({
+      status: 'success',
+      data: { orderId: order.result.id }
+    });
+
+  } catch (error) {
+    console.error('Create PayPal order error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to create PayPal order',
+      error: error.message
+    });
+  }
+});
+
 // Verify Stripe Payment
-router.post('/verify-stripe-payment', authenticateToken, async (req, res) => {
+router.post('/verify-stripe-payment', authenticate, async (req, res) => {
   try {
     const { bookingId, paymentIntentId } = req.body;
 
     const booking = await prisma.booking.findUnique({
-      where: { id: bookingId }
+      where: { id: bookingId },
+      include: {
+        tour: true,
+        tourist: { select: { id: true, name: true, email: true } },
+        guide: { select: { id: true, name: true, email: true } }
+      }
     });
 
     if (!booking) {
@@ -227,15 +270,22 @@ router.post('/verify-stripe-payment', authenticateToken, async (req, res) => {
     }
 
     // Verify payment with Stripe
-    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
+      expand: ['charges']
+    });
 
     if (paymentIntent.status === 'succeeded') {
-      const [updatedBooking, payment] = await prisma.$transaction([
+      const [updatedBooking, payment, revenue] = await prisma.$transaction([
         prisma.booking.update({
           where: { id: bookingId },
           data: {
             status: 'CONFIRMED',
             paymentStatus: 'SUCCEEDED'
+          },
+          include: {
+            tour: true,
+            tourist: { select: { id: true, name: true, email: true } },
+            guide: { select: { id: true, name: true, email: true } }
           }
         }),
         prisma.payment.create({
@@ -243,7 +293,7 @@ router.post('/verify-stripe-payment', authenticateToken, async (req, res) => {
             bookingId,
             amount: booking.totalAmount,
             stripePaymentIntentId: paymentIntentId,
-            stripeChargeId: paymentIntent.charges.data[0]?.id,
+            stripeChargeId: paymentIntent.charges?.data?.[0]?.id || null,
             status: 'SUCCEEDED',
             paymentMethod: 'stripe'
           }
@@ -273,13 +323,14 @@ router.post('/verify-stripe-payment', authenticateToken, async (req, res) => {
     console.error('Verify Stripe payment error:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to verify payment'
+      message: 'Failed to verify payment',
+      error: error.message
     });
   }
 });
 
-// Verify PayPal Payment
-router.post('/verify-paypal-payment', authenticateToken, async (req, res) => {
+/// Verify PayPal Payment
+router.post('/verify-paypal-payment', authenticate, async (req, res) => {
   try {
     const { orderId, bookingReference } = req.body;
 
@@ -309,19 +360,24 @@ router.post('/verify-paypal-payment', authenticateToken, async (req, res) => {
       const capture = await paypalClient.client().execute(request);
 
       if (capture.result.status === 'COMPLETED') {
-        const [updatedBooking, payment] = await prisma.$transaction([
+        const [updatedBooking, payment, revenue] = await prisma.$transaction([
           prisma.booking.update({
             where: { id: booking.id },
             data: {
               status: 'CONFIRMED',
               paymentStatus: 'SUCCEEDED'
+            },
+            include: {
+              tour: true,
+              tourist: { select: { id: true, name: true, email: true } },
+              guide: { select: { id: true, name: true, email: true } }
             }
           }),
           prisma.payment.create({
             data: {
               bookingId: booking.id,
               amount: booking.totalAmount,
-              stripePaymentIntentId: orderId, // Reusing this field for PayPal order ID
+              stripePaymentIntentId: orderId,
               status: 'SUCCEEDED',
               paymentMethod: 'paypal'
             }
@@ -370,12 +426,46 @@ router.post('/verify-paypal-payment', authenticateToken, async (req, res) => {
   }
 });
 
+// Delete/Cancel abandoned booking
+router.delete('/:bookingId/abandon', authenticate, async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+    
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId }
+    });
+
+    if (!booking) {
+      return res.status(404).json({ status: 'error', message: 'Booking not found' });
+    }
+
+    if (booking.touristId !== req.user.id) {
+      return res.status(403).json({ status: 'error', message: 'Unauthorized' });
+    }
+
+    // Only allow deleting pending bookings with pending payment
+    if (booking.status === 'PENDING' && booking.paymentStatus === 'PENDING') {
+      await prisma.booking.delete({
+        where: { id: bookingId }
+      });
+
+      res.json({ status: 'success', message: 'Booking cancelled' });
+    } else {
+      res.status(400).json({ status: 'error', message: 'Cannot delete this booking' });
+    }
+
+  } catch (error) {
+    console.error('Delete booking error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to delete booking' });
+  }
+});
+
 // Cancel Booking (with refunds)
-router.post('/:bookingId/cancel', authenticateToken, async (req, res) => {
+router.post('/:bookingId/cancel', authenticate, async (req, res) => {
   try {
     const { bookingId } = req.params;
     const { reason } = req.body;
-    const userId = req.user.userId;
+    const userId = req.user.id;
 
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
@@ -473,10 +563,10 @@ router.post('/:bookingId/cancel', authenticateToken, async (req, res) => {
 });
 
 // Get My Bookings (Tourist)
-router.get('/my-bookings', authenticateToken, authorizeRole('TOURIST'), async (req, res) => {
+router.get('/my-bookings', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
   try {
     const bookings = await prisma.booking.findMany({
-      where: { touristId: req.user.userId },
+      where: { touristId: req.user.id },
       include: {
         tour: {
           include: {
@@ -502,10 +592,10 @@ router.get('/my-bookings', authenticateToken, authorizeRole('TOURIST'), async (r
 });
 
 // Get Guide Bookings
-router.get('/guide-bookings', authenticateToken, authorizeRole('GUIDE'), async (req, res) => {
+router.get('/guide-bookings', authenticate, authorizeRoles('GUIDE'), async (req, res) => {
   try {
     const bookings = await prisma.booking.findMany({
-      where: { guideId: req.user.userId },
+      where: { guideId: req.user.id },
       include: {
         tour: true,
         tourist: { select: { id: true, name: true, email: true, phone: true } }
