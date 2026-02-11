@@ -258,6 +258,32 @@ router.get('/conversations', authenticate, async (req, res) => {
   }
 });
 
+// @desc    Get total unread message count
+// @route   GET /api/messages/unread-count
+// @access  Private
+router.get('/unread-count', authenticate, async (req, res) => {
+  try {
+    const count = await prisma.message.count({
+      where: {
+        receiverId: req.user.id,
+        isRead: false
+      }
+    });
+
+    res.json({
+      status: 'success',
+      data: { count }
+    });
+  } catch (error) {
+    console.error('Get unread count error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Failed to get unread count',
+      error: error.message
+    });
+  }
+});
+
 // @desc    Mark messages as read
 // @route   PUT /api/messages/read/:userId
 // @access  Private
