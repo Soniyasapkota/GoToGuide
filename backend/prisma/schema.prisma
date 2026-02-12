@@ -92,6 +92,9 @@ model User {
   touristMessageRequests  MessageRequest[]   @relation("TouristRequests")
   guideMessageRequests    MessageRequest[]   @relation("GuideRequests")
 
+    tripPlans   TripPlan[]  @relation("UserTripPlans")  // ADD THIS LINE
+
+
   @@map("users")
 }
 
@@ -328,6 +331,30 @@ model MessageRequest {
 
   @@unique([touristId, guideId])
   @@map("message_requests")
+}
+
+model TripPlan {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation("UserTripPlans", fields: [userId], references: [id], onDelete: Cascade)
+  
+  destination String
+  days        Int
+  budget      String
+  travelStyle String
+  interests   String[]
+  groupType   String
+  
+  startDate   DateTime?
+  endDate     DateTime?
+  
+  planData    Json     // The generated trip plan
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([userId])
+  @@map("trip_plans")
 }
 
 model EmergencyContact {
