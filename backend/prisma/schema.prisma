@@ -59,41 +59,133 @@ enum MessageRequestStatus {
   REJECTED
 }
 
+// Add these new enums at the top with your existing enums
+enum TravelStyle {
+  BACKPACKER
+  MID_RANGE
+  LUXURY
+  ADVENTURE
+  CULTURAL
+  RELAXATION
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum GenderPreference {
+  ANY
+  MALE_ONLY
+  FEMALE_ONLY
+  MIXED
+}
+
+enum GroupStatus {
+  ACTIVE
+  FULL
+  COMPLETED
+  CANCELLED
+}
+
+enum MemberStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  LEFT
+}
+
+enum GroupMemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  LOCATION
+  FILE
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  INAPPROPRIATE_CONTENT
+  FAKE_PROFILE
+  SCAM
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
 model User {
-  id                String             @id @default(uuid())
-  email             String             @unique
-  password          String
-  name              String
-  role              UserRole           @default(TOURIST)
-  phone             String?
-  profileImage      String?
+  id                      String           @id @default(uuid())
+  email                   String           @unique
+  password                String
+  name                    String
+  role                    UserRole         @default(TOURIST)
+  phone                   String?
+  profileImage            String?
   
-  // Email verification (for all users)
-  isEmailVerified   Boolean            @default(false)
-  emailVerificationToken String?       @unique
+  isEmailVerified         Boolean          @default(false)
+  emailVerificationToken  String?          @unique
   emailVerificationExpires DateTime?
   
-  // Guide verification (only for GUIDE role - admin approval)
-  isGuideVerified   Boolean            @default(false)
-  guideVerificationStatus VerificationStatus? // null for non-guides
-  guideDocuments    String[]           // Documents submitted by guide for verification
+  isGuideVerified         Boolean          @default(false)
+  guideVerificationStatus VerificationStatus?
+  guideDocuments          String[]
   
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  // ===== ADD THESE NEW FIELDS FOR TRAVEL BUDDY =====
+  bio                     String?
+  interests               String[]         @default([])
+  travelStyle             TravelStyle?
+  budgetRange             String?
+  languagesSpoken         String[]         @default([])
+  gender                  Gender?
+  dateOfBirth             DateTime?
+  city                    String?
+  country                 String?
+  isProfilePublic         Boolean          @default(true)
+  // ==================================================
+  
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
 
-  // Relations
-  guideTours        Tour[]             @relation("GuideTours")
-  touristBookings   Booking[]          @relation("TouristBookings")
-  guideBookings     Booking[]          @relation("GuideBookings")
-  reviews           Review[]
-  withdrawalRequests Withdrawal[]      @relation("GuideWithdrawals")
-  sentMessages      Message[]          @relation("SentMessages")
-  receivedMessages  Message[]          @relation("ReceivedMessages")
-  touristMessageRequests  MessageRequest[]   @relation("TouristRequests")
-  guideMessageRequests    MessageRequest[]   @relation("GuideRequests")
-
-    tripPlans   TripPlan[]  @relation("UserTripPlans")  // ADD THIS LINE
-
+  // Existing relations
+  guideTours              Tour[]           @relation("GuideTours")
+  touristBookings         Booking[]        @relation("TouristBookings")
+  guideBookings           Booking[]        @relation("GuideBookings")
+  reviews                 Review[]
+  withdrawalRequests      Withdrawal[]     @relation("GuideWithdrawals")
+  sentMessages            Message[]        @relation("SentMessages")
+  receivedMessages        Message[]        @relation("ReceivedMessages")
+  touristMessageRequests  MessageRequest[] @relation("TouristRequests")
+  guideMessageRequests    MessageRequest[] @relation("GuideRequests")
+  tripPlans               TripPlan[]       @relation("UserTripPlans")
+  
+  // ===== ADD THESE NEW RELATIONS FOR TRAVEL BUDDY =====
+  createdTripGroups       TripGroup[]      @relation("GroupCreator")
+  groupMemberships        GroupMember[]
+  buddyRequests           BuddyRequest[]   @relation("RequestSender")
+  receivedBuddyRequests   BuddyRequest[]   @relation("RequestReceiver")
+  blockedUsers            BlockedUser[]    @relation("Blocker")
+  blockedBy               BlockedUser[]    @relation("Blocked")
+  reports                 Report[]         @relation("Reporter")
+  reportedBy              Report[]         @relation("Reported")
+  // =====================================================
 
   @@map("users")
 }
@@ -368,4 +460,130 @@ model EmergencyContact {
   updatedAt   DateTime @updatedAt
 
   @@map("emergency_contacts")
+}
+
+// ===== ADD THESE NEW MODELS AT THE END OF YOUR SCHEMA =====
+
+// Trip Group Model
+model TripGroup {
+  id              String        @id @default(uuid())
+  title           String
+  description     String?
+  destination     String
+  startDate       DateTime
+  endDate         DateTime
+  budgetRange     String
+  maxMembers      Int           @default(10)
+  interests       String[]      @default([])
+  travelStyle     TravelStyle?
+  genderPreference GenderPreference @default(ANY)
+  isPublic        Boolean       @default(true)
+  status          GroupStatus   @default(ACTIVE)
+  
+  creatorId       String
+  creator         User          @relation("GroupCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  
+  members         GroupMember[]
+  messages        GroupMessage[]
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  @@index([destination])
+  @@index([startDate])
+  @@index([creatorId])
+  @@index([status])
+  @@map("trip_groups")
+}
+
+// Group Member Model
+model GroupMember {
+  id        String            @id @default(uuid())
+  userId    String
+  groupId   String
+  status    MemberStatus      @default(PENDING)
+  role      GroupMemberRole   @default(MEMBER)
+  joinedAt  DateTime          @default(now())
+  
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     TripGroup         @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, groupId])
+  @@index([groupId])
+  @@index([userId])
+  @@index([status])
+  @@map("group_members")
+}
+
+// Group Chat Messages
+model GroupMessage {
+  id        String      @id @default(uuid())
+  groupId   String
+  senderId  String
+  content   String
+  type      MessageType @default(TEXT)
+  fileUrl   String?     // For image/file messages
+  createdAt DateTime    @default(now())
+  
+  group     TripGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  
+  @@index([groupId])
+  @@index([createdAt])
+  @@map("group_messages")
+}
+
+// Buddy Request Model
+model BuddyRequest {
+  id          String        @id @default(uuid())
+  senderId    String
+  receiverId  String
+  message     String?
+  status      RequestStatus @default(PENDING)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  sender      User          @relation("RequestSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver    User          @relation("RequestReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  
+  @@unique([senderId, receiverId])
+  @@index([receiverId])
+  @@index([senderId])
+  @@index([status])
+  @@map("buddy_requests")
+}
+
+// Blocked Users
+model BlockedUser {
+  id         String   @id @default(uuid())
+  blockerId  String
+  blockedId  String
+  reason     String?
+  createdAt  DateTime @default(now())
+  
+  blocker    User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked    User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
+  @@map("blocked_users")
+}
+
+// Report System
+model Report {
+  id          String       @id @default(uuid())
+  reporterId  String
+  reportedId  String
+  reason      ReportReason
+  description String?
+  status      ReportStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  
+  reporter    User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported    User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+  
+  @@index([reportedId])
+  @@index([status])
+  @@map("reports")
 }
