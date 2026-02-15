@@ -1,4 +1,4 @@
-// backend/src/config/socket.js - NEW FILE
+// backend/src/config/socket.js
 
 const socketIo = require('socket.io');
 
@@ -7,143 +7,155 @@ let io;
 const initializeSocket = (server) => {
   io = socketIo(server, {
     cors: {
-      origin: ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174'],
+      origin: [
+        'http://localhost:3000',
+        'http://localhost:5173',
+        'http://localhost:5174'
+      ],
       methods: ['GET', 'POST'],
       credentials: true
     }
   });
 
-  // Store connected users
-  const connectedUsers = new Map();
-
   io.on('connection', (socket) => {
     console.log('New client connected:', socket.id);
 
-    // User joins with their ID
+    /* =====================================================
+       USER CONNECTION
+    ===================================================== */
+
     socket.on('user:join', (userId) => {
-      connectedUsers.set(userId, socket.id);
       socket.userId = userId;
-      console.log(`User ${userId} joined with socket ${socket.id}`);
-      
-      // Notify user they're connected
+
+      // Join personal room
+      socket.join(`user:${userId}`);
+
+      console.log(`User ${userId} joined`);
       socket.emit('user:connected', { userId });
     });
 
-    // Send message
+    /* =====================================================
+       PRIVATE MESSAGING (1–1 CHAT)
+    ===================================================== */
+
     socket.on('message:send', (data) => {
       const { receiverId, message } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        // Send to receiver
-        io.to(receiverSocketId).emit('message:receive', message);
-      }
-      
-      // Send back to sender for confirmation
+
+      // Send to receiver room
+      io.to(`user:${receiverId}`).emit('message:receive', message);
+
+      // Confirm to sender
       socket.emit('message:sent', message);
     });
 
-    // Typing indicator
-    socket.on('typing:start', (data) => {
-      const { receiverId, senderName } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit('typing:show', { senderName });
-      }
+    socket.on('typing:start', ({ receiverId, senderName }) => {
+      socket.to(`user:${receiverId}`).emit('typing:show', { senderName });
     });
 
-    socket.on('typing:stop', (data) => {
-      const { receiverId } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit('typing:hide');
-      }
+    socket.on('typing:stop', ({ receiverId }) => {
+      socket.to(`user:${receiverId}`).emit('typing:hide');
     });
 
-    // Real-time location sharing
-    socket.on('location:share', (data) => {
-      const { receiverId, location } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit('location:receive', location);
-      }
+    socket.on('messages:read', ({ senderId, conversationId }) => {
+      io.to(`user:${senderId}`).emit('messages:read-confirmed', {
+        conversationId
+      });
     });
 
-    // Live location tracking (continuous updates)
-    socket.on('location:start-tracking', (data) => {
-      const { receiverId, userId } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit('location:tracking-started', { userId });
-      }
+    /* =====================================================
+       GROUP CHAT (TRAVEL GROUPS)
+    ===================================================== */
+
+    socket.on('group:join', (groupId) => {
+      socket.join(`group:${groupId}`);
+      console.log(`Socket ${socket.id} joined group ${groupId}`);
     });
 
-    socket.on('location:update', (data) => {
-      const { receiverId, location } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit('location:updated', location);
-      }
+    socket.on('group:leave', (groupId) => {
+      socket.leave(`group:${groupId}`);
     });
 
-    socket.on('location:stop-tracking', (data) => {
-      const { receiverId, userId } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit('location:tracking-stopped', { userId });
-      }
+    socket.on('group:message', ({ groupId, senderId, content }) => {
+      io.to(`group:${groupId}`).emit('group:message:new', {
+        groupId,
+        senderId,
+        content,
+        createdAt: new Date()
+      });
     });
 
-    // Message request
-    socket.on('message-request:send', (data) => {
-      const { receiverId, request } = data;
-      const receiverSocketId = connectedUsers.get(receiverId);
-      
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit('message-request:receive', request);
-      }
+    socket.on('group:typing', ({ groupId, userId, userName }) => {
+      socket.to(`group:${groupId}`).emit('group:typing', {
+        userId,
+        userName
+      });
     });
 
-    socket.on('message-request:accept', (data) => {
-      const { senderId, acceptance } = data;
-      const senderSocketId = connectedUsers.get(senderId);
-      
-      if (senderSocketId) {
-        io.to(senderSocketId).emit('message-request:accepted', acceptance);
-      }
+    socket.on('group:stop-typing', ({ groupId, userId }) => {
+      socket.to(`group:${groupId}`).emit('group:stop-typing', {
+        userId
+      });
     });
 
-    socket.on('message-request:reject', (data) => {
-      const { senderId, rejection } = data;
-      const senderSocketId = connectedUsers.get(senderId);
-      
-      if (senderSocketId) {
-        io.to(senderSocketId).emit('message-request:rejected', rejection);
-      }
+    /* =====================================================
+       MESSAGE REQUEST SYSTEM
+    ===================================================== */
+
+    socket.on('message-request:send', ({ receiverId, request }) => {
+      io.to(`user:${receiverId}`).emit(
+        'message-request:receive',
+        request
+      );
     });
 
-    // Mark messages as read
-    socket.on('messages:read', (data) => {
-      const { senderId, conversationId } = data;
-      const senderSocketId = connectedUsers.get(senderId);
-      
-      if (senderSocketId) {
-        io.to(senderSocketId).emit('messages:read-confirmed', { conversationId });
-      }
+    socket.on('message-request:accept', ({ senderId, acceptance }) => {
+      io.to(`user:${senderId}`).emit(
+        'message-request:accepted',
+        acceptance
+      );
     });
 
-    // Disconnect
+    socket.on('message-request:reject', ({ senderId, rejection }) => {
+      io.to(`user:${senderId}`).emit(
+        'message-request:rejected',
+        rejection
+      );
+    });
+
+    /* =====================================================
+       LOCATION SHARING
+    ===================================================== */
+
+    socket.on('location:share', ({ receiverId, location }) => {
+      io.to(`user:${receiverId}`).emit('location:receive', location);
+    });
+
+    socket.on('location:start-tracking', ({ receiverId, userId }) => {
+      io.to(`user:${receiverId}`).emit(
+        'location:tracking-started',
+        { userId }
+      );
+    });
+
+    socket.on('location:update', ({ receiverId, location }) => {
+      io.to(`user:${receiverId}`).emit(
+        'location:updated',
+        location
+      );
+    });
+
+    socket.on('location:stop-tracking', ({ receiverId, userId }) => {
+      io.to(`user:${receiverId}`).emit(
+        'location:tracking-stopped',
+        { userId }
+      );
+    });
+
+    /* =====================================================
+       DISCONNECT
+    ===================================================== */
+
     socket.on('disconnect', () => {
-      if (socket.userId) {
-        connectedUsers.delete(socket.userId);
-        console.log(`User ${socket.userId} disconnected`);
-      }
       console.log('Client disconnected:', socket.id);
     });
   });
