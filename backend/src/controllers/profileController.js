@@ -22,6 +22,17 @@ const getProfile = async (req, res) => {
         isGuideVerified: true,
         guideVerificationStatus: true,
         guideDocuments: true,
+        // ✅ ADD ALL TRAVEL FIELDS
+        bio: true,
+        interests: true,
+        travelStyle: true,
+        budgetRange: true,
+        languagesSpoken: true,
+        gender: true,
+        dateOfBirth: true,
+        city: true,
+        country: true,
+        isProfilePublic: true,
         createdAt: true,
         updatedAt: true
       }
@@ -33,6 +44,15 @@ const getProfile = async (req, res) => {
         message: 'User not found'
       });
     }
+
+     // ✅ ADD THIS LOG TO VERIFY
+    console.log('📤 Sending user profile:', {
+      id: user.id,
+      name: user.name,
+      hasBio: !!user.bio,
+      interestsCount: user.interests?.length || 0,
+      hasTravelStyle: !!user.travelStyle
+    });
 
     res.json({
       status: 'success',
@@ -63,12 +83,13 @@ const updateProfile = async (req, res) => {
       });
     }
 
-    // Update user
+    // ✅ FIX: Only update name and phone, KEEP travel fields intact
     const updatedUser = await prisma.user.update({
       where: { id: req.user.id },
       data: {
         name: name.trim(),
         phone: phone || null
+        // ✅ DO NOT set other fields to null - they will be preserved
       },
       select: {
         id: true,
@@ -80,6 +101,17 @@ const updateProfile = async (req, res) => {
         isEmailVerified: true,
         isGuideVerified: true,
         guideVerificationStatus: true,
+        // ✅ ADD TRAVEL FIELDS TO SELECT
+        bio: true,
+        interests: true,
+        travelStyle: true,
+        budgetRange: true,
+        languagesSpoken: true,
+        gender: true,
+        dateOfBirth: true,
+        city: true,
+        country: true,
+        isProfilePublic: true,
         createdAt: true,
         updatedAt: true
       }
@@ -142,6 +174,17 @@ const uploadProfilePicture = async (req, res) => {
         isEmailVerified: true,
         isGuideVerified: true,
         guideVerificationStatus: true,
+        // ✅ ADD TRAVEL FIELDS
+        bio: true,
+        interests: true,
+        travelStyle: true,
+        budgetRange: true,
+        languagesSpoken: true,
+        gender: true,
+        dateOfBirth: true,
+        city: true,
+        country: true,
+        isProfilePublic: true,
         createdAt: true,
         updatedAt: true
       }
@@ -161,6 +204,7 @@ const uploadProfilePicture = async (req, res) => {
     });
   }
 };
+
 
 // @desc    Delete profile picture
 // @route   DELETE /api/profile/picture
@@ -199,6 +243,17 @@ const deleteProfilePicture = async (req, res) => {
         isEmailVerified: true,
         isGuideVerified: true,
         guideVerificationStatus: true,
+        // ✅ ADD TRAVEL FIELDS
+        bio: true,
+        interests: true,
+        travelStyle: true,
+        budgetRange: true,
+        languagesSpoken: true,
+        gender: true,
+        dateOfBirth: true,
+        city: true,
+        country: true,
+        isProfilePublic: true,
         createdAt: true,
         updatedAt: true
       }
@@ -218,7 +273,6 @@ const deleteProfilePicture = async (req, res) => {
     });
   }
 };
-
 // @desc    Change password
 // @route   PUT /api/profile/password
 // @access  Private
