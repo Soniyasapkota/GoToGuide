@@ -72,7 +72,20 @@ const register = async (req, res) => {
         isEmailVerified: true,
         isGuideVerified: true,
         guideVerificationStatus: true,
-        createdAt: true
+
+        // ✅ ADD ALL TRAVEL FIELDS HERE
+        bio: true,
+        interests: true,
+        travelStyle: true,
+        budgetRange: true,
+        languagesSpoken: true,
+        gender: true,
+        dateOfBirth: true,
+        city: true,
+        country: true,
+        isProfilePublic: true,
+        createdAt: true,
+        updatedAt: true
       }
     });
 
@@ -344,6 +357,18 @@ const getMe = async (req, res) => {
         isGuideVerified: true,
         guideVerificationStatus: true,
         guideDocuments: true,
+       
+
+         bio: true,
+        interests: true,
+        travelStyle: true,
+        budgetRange: true,
+        languagesSpoken: true,
+        gender: true,
+        dateOfBirth: true,
+        city: true,
+        country: true,
+        isProfilePublic: true,
         createdAt: true,
         updatedAt: true
       }
