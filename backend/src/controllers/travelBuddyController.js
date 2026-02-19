@@ -1103,7 +1103,7 @@ exports.reportUser = async (req, res) => {
   }
 };
 
-// Update Travel Profile - FIXED VERSION
+// Update Travel Profile - COMPLETE VERSION
 exports.updateTravelProfile = async (req, res) => {
   try {
     const {
@@ -1119,28 +1119,32 @@ exports.updateTravelProfile = async (req, res) => {
       isProfilePublic
     } = req.body;
 
-    // Update with all fields
-    const updateData = {
-      bio,
-      interests,
-      travelStyle,
-      budgetRange,
-      languagesSpoken,
-      gender,
-      city,
-      country
-    };
-
-    // Only update dateOfBirth if provided
+    // Build update data object
+    const updateData = {};
+    
+    // Only update fields that are provided
+    if (bio !== undefined) updateData.bio = bio;
+    if (interests !== undefined) updateData.interests = interests;
+    if (travelStyle !== undefined) updateData.travelStyle = travelStyle;
+    if (budgetRange !== undefined) updateData.budgetRange = budgetRange;
+    if (languagesSpoken !== undefined) updateData.languagesSpoken = languagesSpoken;
+    if (gender !== undefined) updateData.gender = gender;
+    if (city !== undefined) updateData.city = city;
+    if (country !== undefined) updateData.country = country;
+    
+    // Handle dateOfBirth conversion
     if (dateOfBirth) {
       updateData.dateOfBirth = new Date(dateOfBirth);
     }
 
-    // Only update isProfilePublic if explicitly provided
+    // Handle isProfilePublic (boolean)
     if (isProfilePublic !== undefined) {
       updateData.isProfilePublic = isProfilePublic;
     }
 
+    console.log('📝 Updating user profile with:', updateData);
+
+    // Update user with ALL fields returned
     const user = await prisma.user.update({
       where: { id: req.user.id },
       data: updateData,
@@ -1148,12 +1152,13 @@ exports.updateTravelProfile = async (req, res) => {
         id: true,
         name: true,
         email: true,
-        role: true, // ✅ ADD THIS
+        role: true,
         phone: true,
         profileImage: true,
-        isEmailVerified: true, // ✅ ADD THIS
-        isGuideVerified: true, // ✅ ADD THIS
-        guideVerificationStatus: true, // ✅ ADD THIS
+        isEmailVerified: true,
+        isGuideVerified: true,
+        guideVerificationStatus: true,
+        // ✅ TRAVEL FIELDS
         bio: true,
         interests: true,
         travelStyle: true,
@@ -1164,9 +1169,16 @@ exports.updateTravelProfile = async (req, res) => {
         city: true,
         country: true,
         isProfilePublic: true,
-        createdAt: true, // ✅ ADD THIS
-        updatedAt: true  // ✅ ADD THIS
+        createdAt: true,
+        updatedAt: true
       }
+    });
+
+    console.log('✅ Profile updated successfully:', {
+      id: user.id,
+      hasBio: !!user.bio,
+      interestsCount: user.interests?.length || 0,
+      hasTravelStyle: !!user.travelStyle
     });
 
     res.json({
@@ -1174,12 +1186,15 @@ exports.updateTravelProfile = async (req, res) => {
       data: { user }
     });
   } catch (error) {
-    console.error('Update profile error:', error);
+    console.error('❌ Update profile error:', error);
     res.status(500).json({
       status: 'error',
       message: 'Failed to update profile',
       error: error.message
     });
   }
-
 };
+
+
+
+
