@@ -2,16 +2,16 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const http = require('http'); // NEW
-const { initializeSocket } = require('./src/config/socket'); // NEW
+const http = require('http');
+const { initializeSocket } = require('./src/config/socket');
 
 const { connectDB } = require('./src/config/database');
 const { verifyEmailConfig } = require('./src/utils/emailUtils');
 
 const app = express();
-const server = http.createServer(app); // NEW: Create HTTP server
+const server = http.createServer(app);
 
-// Initialize Socket.io - NEW
+// Initialize Socket.io
 initializeSocket(server);
 
 // CORS
@@ -33,7 +33,7 @@ app.use(
 // Verify email
 verifyEmailConfig();
 
-// Routes
+
 app.use('/api/auth', require('./src/routes/authRoutes'));
 app.use('/api/admin', require('./src/routes/adminRoutes'));
 app.use('/api/users', require('./src/routes/userRoutes'));
@@ -45,14 +45,21 @@ app.use('/api/messages', require('./src/routes/messageRoutes'));
 app.use('/api/bookings', require('./src/routes/bookingRoutes'));
 app.use('/api/withdrawals', require('./src/routes/withdrawalRoutes'));
 app.use('/api/trip-planner', require('./src/routes/tripPlannerRoutes'));
-app.use('/api/travel-buddy', require('./src/routes/travelBuddyRoutes'));
 
-// Health
+
+
+
+
+app.use('/api/social', require('./src/routes/socialRoutes'));           // NEW
+app.use('/api/trips', require('./src/routes/tripGroupRoutes'));         // NEW
+app.use('/api/budgets', require('./src/routes/budgetRoutes'));          // NEW
+
+// Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Server is running' });
 });
 
-// 404
+// 404 handler
 app.use((req, res) => {
   res.status(404).json({ status: 'error', message: 'Route not found' });
 });
@@ -71,10 +78,10 @@ const PORT = process.env.PORT || 4000;
 const startServer = async () => {
   try {
     await connectDB();
-    // UPDATED: Use server.listen instead of app.listen
     server.listen(PORT, () => {
       console.log(`🚀 Server running on http://localhost:${PORT}`);
       console.log(`🔌 Socket.io initialized`);
+      console.log(`📡 New social system routes active`);
     });
   } catch (err) {
     console.error('❌ Server failed to start:', err);
