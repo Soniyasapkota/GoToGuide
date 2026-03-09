@@ -1,6 +1,6 @@
-// frontend/src/context/SocketContext.jsx - NEW FILE
+// frontend/src/context/SocketContext.jsx
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 
@@ -16,202 +16,207 @@ export const useSocket = () => {
 
 export const SocketProvider = ({ children }) => {
   const { user } = useAuth();
-  const [socket, setSocket] = useState(null);
+  const socketRef = useRef(null);
+
   const [isConnected, setIsConnected] = useState(false);
   const [newMessage, setNewMessage] = useState(null);
+  const [groupMessage, setGroupMessage] = useState(null);
   const [newMessageRequest, setNewMessageRequest] = useState(null);
   const [requestAccepted, setRequestAccepted] = useState(null);
   const [requestRejected, setRequestRejected] = useState(null);
   const [typingUser, setTypingUser] = useState(null);
+  const [groupTyping, setGroupTyping] = useState(null);
   const [liveLocation, setLiveLocation] = useState(null);
+  const [readReceipt, setReadReceipt] = useState(null);
 
   useEffect(() => {
-    if (user) {
-      // Connect to Socket.io server
-      const newSocket = io('http://localhost:4000', {
-        transports: ['websocket'],
-        reconnection: true,
-        reconnectionAttempts: 5,
-        reconnectionDelay: 1000
-      });
+    if (!user) return;
 
-      newSocket.on('connect', () => {
-        console.log('Socket connected:', newSocket.id);
-        setIsConnected(true);
-        
-        // Join with user ID
-        newSocket.emit('user:join', user.id);
-      });
+    const socket = io('http://localhost:4000', {
+      transports: ['websocket'],
+      reconnection: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000
+    });
 
-      newSocket.on('disconnect', () => {
-        console.log('Socket disconnected');
-        setIsConnected(false);
-      });
+    socketRef.current = socket;
 
-      // Listen for new messages
-      newSocket.on('message:receive', (message) => {
-        console.log('New message received:', message);
-        setNewMessage(message);
-      });
+    /* =============================
+       CONNECTION
+    ============================= */
 
-      // Listen for message sent confirmation
-      newSocket.on('message:sent', (message) => {
-        console.log('Message sent confirmed:', message);
-      });
+    socket.on('connect', () => {
+      console.log('Socket connected:', socket.id);
+      setIsConnected(true);
+      socket.emit('user:join', user.id);
+    });
 
-      // Listen for typing indicators
-      newSocket.on('typing:show', (data) => {
-        setTypingUser(data.senderName);
-      });
+    socket.on('disconnect', () => {
+      console.log('Socket disconnected');
+      setIsConnected(false);
+    });
 
-      newSocket.on('typing:hide', () => {
-        setTypingUser(null);
-      });
+    /* =============================
+       PRIVATE CHAT
+    ============================= */
 
-      // Listen for message requests
-      newSocket.on('message-request:receive', (request) => {
-        console.log('New message request:', request);
-        setNewMessageRequest(request);
-      });
+    socket.on('message:receive', (message) => {
+      setNewMessage(message);
+    });
 
-      newSocket.on('message-request:accepted', (acceptance) => {
-        console.log('Request accepted:', acceptance);
-        setRequestAccepted(acceptance);
-      });
+    socket.on('typing:show', ({ senderName }) => {
+      setTypingUser(senderName);
+    });
 
-      newSocket.on('message-request:rejected', (rejection) => {
-        console.log('Request rejected:', rejection);
-        setRequestRejected(rejection);
-      });
+    socket.on('typing:hide', () => {
+      setTypingUser(null);
+    });
 
-      // Listen for location updates
-      newSocket.on('location:receive', (location) => {
-        console.log('Location received:', location);
-      });
+    socket.on('messages:read-confirmed', (data) => {
+      setReadReceipt(data);
+    });
 
-      newSocket.on('location:updated', (location) => {
-        console.log('Live location updated:', location);
-        // Only update if it's from the partner, not yourself
-        if (location.userId !== user.id) {
-          setLiveLocation(location);
-        }
-      });
+    /* =============================
+       GROUP CHAT
+    ============================= */
 
-      newSocket.on('location:tracking-started', (data) => {
-        console.log('Location tracking started by:', data.userId);
-      });
+    socket.on('group:message:new', (message) => {
+      setGroupMessage(message);
+    });
 
-      newSocket.on('location:tracking-stopped', (data) => {
-        console.log('Location tracking stopped by:', data.userId);
-        // Only clear if it's the partner who stopped
-        if (data.userId !== user.id) {
-          setLiveLocation(null);
-        }
-      });
+    socket.on('group:typing', (data) => {
+      setGroupTyping(data);
+    });
 
-      setSocket(newSocket);
+    socket.on('group:stop-typing', () => {
+      setGroupTyping(null);
+    });
 
-      return () => {
-        newSocket.close();
-      };
-    } else {
-      if (socket) {
-        socket.close();
-        setSocket(null);
-        setIsConnected(false);
+    /* =============================
+       MESSAGE REQUESTS
+    ============================= */
+
+    socket.on('message-request:receive', (request) => {
+      setNewMessageRequest(request);
+    });
+
+    socket.on('message-request:accepted', (data) => {
+      setRequestAccepted(data);
+    });
+
+    socket.on('message-request:rejected', (data) => {
+      setRequestRejected(data);
+    });
+
+    /* =============================
+       LOCATION
+    ============================= */
+
+    socket.on('location:updated', (location) => {
+      if (location.userId !== user.id) {
+        setLiveLocation(location);
       }
-    }
+    });
+
+    socket.on('location:tracking-stopped', ({ userId }) => {
+      if (userId !== user.id) {
+        setLiveLocation(null);
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
   }, [user]);
 
-  // Helper functions
-  const sendMessage = (receiverId, message) => {
-    if (socket && isConnected) {
-      socket.emit('message:send', { receiverId, message });
+  /* =============================
+     EMIT HELPERS
+  ============================= */
+
+  const emit = (event, data) => {
+    if (socketRef.current && isConnected) {
+      socketRef.current.emit(event, data);
     }
   };
 
-  const startTyping = (receiverId, senderName) => {
-    if (socket && isConnected) {
-      socket.emit('typing:start', { receiverId, senderName });
-    }
-  };
+  // Private chat
+  const sendMessage = (receiverId, message) =>
+    emit('message:send', { receiverId, message });
 
-  const stopTyping = (receiverId) => {
-    if (socket && isConnected) {
-      socket.emit('typing:stop', { receiverId });
-    }
-  };
+  const startTyping = (receiverId, senderName) =>
+    emit('typing:start', { receiverId, senderName });
 
-  const shareLocation = (receiverId, location) => {
-    if (socket && isConnected) {
-      socket.emit('location:share', { receiverId, location });
-    }
-  };
+  const stopTyping = (receiverId) =>
+    emit('typing:stop', { receiverId });
 
-  const startLiveTracking = (receiverId, userId) => {
-    if (socket && isConnected) {
-      socket.emit('location:start-tracking', { receiverId, userId });
-    }
-  };
+  const markAsRead = (senderId, conversationId) =>
+    emit('messages:read', { senderId, conversationId });
 
-  const updateLiveLocation = (receiverId, location) => {
-    if (socket && isConnected) {
-      socket.emit('location:update', { receiverId, location });
-    }
-  };
+  // Group chat
+  const joinGroup = (groupId) =>
+    emit('group:join', groupId);
 
-  const stopLiveTracking = (receiverId, userId) => {
-    if (socket && isConnected) {
-      socket.emit('location:stop-tracking', { receiverId, userId });
-    }
-  };
+  const leaveGroup = (groupId) =>
+    emit('group:leave', groupId);
 
-  const sendMessageRequest = (receiverId, request) => {
-    if (socket && isConnected) {
-      socket.emit('message-request:send', { receiverId, request });
-    }
-  };
+  const sendGroupMessage = (groupId, senderId, content) =>
+    emit('group:message', { groupId, senderId, content });
 
-  const acceptMessageRequest = (senderId, acceptance) => {
-    if (socket && isConnected) {
-      socket.emit('message-request:accept', { senderId, acceptance });
-    }
-  };
+  const startGroupTyping = (groupId, userId, userName) =>
+    emit('group:typing', { groupId, userId, userName });
 
-  const rejectMessageRequest = (senderId, rejection) => {
-    if (socket && isConnected) {
-      socket.emit('message-request:reject', { senderId, rejection });
-    }
-  };
+  const stopGroupTyping = (groupId, userId) =>
+    emit('group:stop-typing', { groupId, userId });
 
-  const value = {
-    socket,
-    isConnected,
-    newMessage,
-    setNewMessage,
-    newMessageRequest,
-    setNewMessageRequest,
-    requestAccepted,
-    setRequestAccepted,
-    requestRejected,
-    setRequestRejected,
-    typingUser,
-    liveLocation,
-    setLiveLocation,
-    sendMessage,
-    startTyping,
-    stopTyping,
-    shareLocation,
-    startLiveTracking,
-    updateLiveLocation,
-    stopLiveTracking,
-    sendMessageRequest,
-    acceptMessageRequest,
-    rejectMessageRequest
-  };
+  // Message requests
+  const sendMessageRequest = (receiverId, request) =>
+    emit('message-request:send', { receiverId, request });
+
+  const acceptMessageRequest = (senderId, acceptance) =>
+    emit('message-request:accept', { senderId, acceptance });
+
+  const rejectMessageRequest = (senderId, rejection) =>
+    emit('message-request:reject', { senderId, rejection });
+
+  // Location
+  const startLiveTracking = (receiverId, userId) =>
+    emit('location:start-tracking', { receiverId, userId });
+
+  const updateLiveLocation = (receiverId, location) =>
+    emit('location:update', { receiverId, location });
+
+  const stopLiveTracking = (receiverId, userId) =>
+    emit('location:stop-tracking', { receiverId, userId });
 
   return (
-    <SocketContext.Provider value={value}>
+    <SocketContext.Provider
+      value={{
+        isConnected,
+        newMessage,
+        setNewMessage,
+        groupMessage,
+        setGroupMessage,
+        typingUser,
+        groupTyping,
+        liveLocation,
+        readReceipt,
+        sendMessage,
+        startTyping,
+        stopTyping,
+        markAsRead,
+        joinGroup,
+        leaveGroup,
+        sendGroupMessage,
+        startGroupTyping,
+        stopGroupTyping,
+        sendMessageRequest,
+        acceptMessageRequest,
+        rejectMessageRequest,
+        startLiveTracking,
+        updateLiveLocation,
+        stopLiveTracking
+      }}
+    >
       {children}
     </SocketContext.Provider>
   );
