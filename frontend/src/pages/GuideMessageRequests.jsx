@@ -16,6 +16,7 @@ import {
   Send
 } from 'lucide-react';
 import axios from '../config/axiosConfig';
+import Layout from '../components/layout/Layout';
 import toast from 'react-hot-toast';
 
 const GuideMessageRequests = () => {
@@ -199,31 +200,11 @@ const GuideMessageRequests = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center space-x-2">
-            <MapPin className="w-8 h-8 text-orange-600" />
-            <span className="text-2xl font-bold text-gray-900">GoToGuide</span>
-          </Link>
-          
-          <nav className="hidden md:flex items-center space-x-6">
-            <Link to="/guide/dashboard" className="text-gray-600 hover:text-orange-600">Dashboard</Link>
-            <Link to="/guide/my-tours" className="text-gray-600 hover:text-orange-600">My Tours</Link>
-            <Link to="/guide/message-requests" className="text-orange-600 font-semibold">Messages</Link>
-            <Link to="/guide/profile" className="text-gray-600 hover:text-orange-600">Profile</Link>
-          </nav>
 
-          <button
-            onClick={logout}
-            className="flex items-center space-x-2 text-gray-600 hover:text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            <LogOut className="w-5 h-5" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </header>
+    <Layout>
+    
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
+      
 
       {/* Main Content */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -304,6 +285,7 @@ const GuideMessageRequests = () => {
         </div>
       </div>
     </div>
+    </Layout>
   );
 };
 

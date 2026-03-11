@@ -2,6 +2,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, LogOut, Plus, Calendar, DollarSign, Users, TrendingUp, CheckCircle, MessageCircle, Bell } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import Layout from '../components/layout/Layout';
 import { useSocket } from '../context/SocketContext';
 import axios from '../config/axiosConfig';
 
@@ -31,49 +32,10 @@ const GuideDashboard = () => {
   };
 
   return (
+    <Layout>
+
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <MapPin className="w-8 h-8 text-orange-600" />
-            <span className="text-2xl font-bold text-gray-900">GoToGuide</span>
-          </div>
-          
-          <nav className="hidden md:flex items-center space-x-6">
-            <button onClick={() => navigate('/guide/my-tours')} className="text-gray-600 hover:text-orange-600">My Tours</button>
-            <button onClick={() => navigate('/guide/bookings')} className="text-gray-600 hover:text-orange-600">Bookings</button>
-            
-            {/* Message Requests with Badge */}
-            <button 
-              onClick={() => navigate('/guide/message-requests')} 
-              className="text-gray-600 hover:text-orange-600 relative"
-            >
-              <div className="flex items-center space-x-1">
-                <MessageCircle className="w-5 h-5" />
-                <span>Messages</span>
-                {unreadRequests > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
-                    {unreadRequests}
-                  </span>
-                )}
-              </div>
-            </button>
-            
-            <button onClick={() => navigate('/guide/earnings')} className="text-gray-600 hover:text-orange-600">Earnings</button>
-            <button onClick={() => navigate('/guide/profile')} className="text-gray-600 hover:text-orange-600">Profile</button>
-          </nav>
-
-          <button
-            onClick={logout}
-            className="flex items-center space-x-2 text-gray-600 hover:text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            <LogOut className="w-5 h-5" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </header>
-
+      
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Welcome Section */}
@@ -299,6 +261,7 @@ const GuideDashboard = () => {
         </div>
       </div>
     </div>
+    </Layout>
   );
 };
 

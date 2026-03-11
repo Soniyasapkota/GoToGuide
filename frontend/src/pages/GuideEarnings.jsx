@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { DollarSign, TrendingUp, Calendar, CreditCard, Check, Clock, XCircle, ArrowLeft } from 'lucide-react';
 import axios from '../config/axiosConfig';
 import toast from 'react-hot-toast';
+import Layout from '../components/layout/Layout';
 
 const GuideEarnings = () => {
   const navigate = useNavigate();
@@ -99,6 +100,7 @@ const GuideEarnings = () => {
   }
 
   return (
+    <Layout>
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50 py-8">
       <div className="max-w-7xl mx-auto px-4">
         <button
@@ -399,6 +401,7 @@ const GuideEarnings = () => {
         </div>
       )}
     </div>
+    </Layout>
   );
 };
 

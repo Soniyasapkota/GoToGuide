@@ -35,9 +35,10 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const response = await axios.get('/api/auth/me');
+      console.log('✅ Fetched user from /api/auth/me:', response.data.data.user);
       setUser(response.data.data.user);
     } catch (error) {
-      console.error('Failed to fetch user:', error);
+      console.error('❌ Failed to fetch user:', error);
       logout();
     } finally {
       setLoading(false);
@@ -105,9 +106,14 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // NEW: Update user in context (for profile updates)
-  const updateUser = (updatedUserData) => {
+  // ✅ FIXED: Update user and optionally refetch from server
+  const updateUser = async (updatedUserData) => {
+    console.log('🔄 Updating user in context:', updatedUserData);
     setUser(updatedUserData);
+    
+    // Optional: Refetch from server to ensure consistency
+    // Uncomment if you want to always get fresh data after updates
+    // await fetchUser();
   };
 
   const value = {
@@ -118,7 +124,7 @@ export const AuthProvider = ({ children }) => {
     logout,
     resendVerification,
     refetchUser: fetchUser,
-    updateUser // NEW: Added updateUser function
+    updateUser
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

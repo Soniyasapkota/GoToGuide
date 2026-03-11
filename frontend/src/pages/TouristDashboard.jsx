@@ -6,6 +6,7 @@ import axios from '../config/axiosConfig';
 import Layout from '../components/layout/Layout';
 import MessagesWidget from '../components/tourist/MessagesWidget';
 import toast from 'react-hot-toast';
+import MountainsBg from '../assets/Mountains.png'; // adjust import path as needed
 
 const TourCard = ({ tour, onClick }) => {
   return (
@@ -131,11 +132,19 @@ const TouristDashboard = () => {
     <Layout>
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
       
+      {/* Welcome / Hero Section — Mountain background */}
+      <div
+        className="relative text-white overflow-hidden"
+        style={{
+          backgroundImage: `url(${MountainsBg})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center 30%',
+        }}
+      >
+        {/* Orange overlay */}
+        <div className="absolute inset-0 bg-gradient-to-b from-orange-900/65 via-orange-700/55 to-orange-900/70"></div>
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Welcome Section */}
-        <div className="bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-2xl p-8 mb-8">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-3xl font-bold mb-2">
@@ -146,12 +155,16 @@ const TouristDashboard = () => {
               </p>
             </div>
             <div className="hidden md:block">
-              <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">
+              <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm border border-white/30">
                 <UserIcon className="w-12 h-12" />
               </div>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
         {/* Quick Stats */}
         <div className="grid md:grid-cols-4 gap-6 mb-8">
@@ -284,11 +297,28 @@ const TouristDashboard = () => {
               >
                 🗺️ Browse All Tours
               </button>
-              <button className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-medium transition-colors">
-                🤖 Try AI Trip Planner
-              </button>
+              <button 
+              onClick={() => navigate('/trip-planner')}
+              className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-medium transition-colors"
+            >
+              🤖 Try AI Trip Planner
+            </button>
+
+            <button 
+              onClick={() => navigate('/travel-buddy')}
+              className="w-full text-left px-4 py-3 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium transition-colors"
+            >
+              👥 Find Travel Buddies
+            </button>
               <button className="w-full text-left px-4 py-3 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg font-medium transition-colors">
                 👤 Find Guides
+              </button>
+
+                <button 
+                onClick={() => navigate('/social')}
+                className="w-full text-left px-4 py-3 bg-gradient-to-r from-purple-50 to-pink-50 hover:from-purple-100 hover:to-pink-100 text-purple-700 rounded-lg font-medium transition-colors"
+              >
+                📱 Social Feed
               </button>
             </div>
           </div>

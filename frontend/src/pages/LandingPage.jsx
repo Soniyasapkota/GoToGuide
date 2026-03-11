@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MapPin, Shield, MessageCircle, Users, Star, TrendingUp, Mountain, Compass, Clock, DollarSign, ChevronRight, ArrowRight } from 'lucide-react';
 import axios from '../config/axiosConfig';
+import MountainsBg from '../assets/Mountains.png'; // adjust import path as needed
 
 const TourCard = ({ tour }) => {
   const navigate = useNavigate();
@@ -167,7 +168,19 @@ const LandingPage = () => {
         </div>
       </header>
 
-      <section className="relative bg-gradient-to-br from-orange-600 via-orange-500 to-amber-500 text-white overflow-hidden">
+      {/* HERO SECTION — Mountain background image with orange overlay */}
+      <section
+        className="relative text-white overflow-hidden"
+        style={{
+          backgroundImage: `url(${MountainsBg})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center top',
+        }}
+      >
+        {/* Orange gradient overlay — matches screenshot tint */}
+        <div className="absolute inset-0 bg-gradient-to-b from-orange-900/70 via-orange-700/60 to-orange-100/80"></div>
+
+        {/* Subtle pattern overlay */}
         <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0zNiAxOGMzLjMxNCAwIDYgMi42ODYgNiA2cy0yLjY4NiA2LTYgNi02LTIuNjg2LTYtNiAyLjY4Ni02IDYtNnoiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii4xIi8+PC9nPjwvc3ZnPg==')] opacity-20"></div>
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-16">
@@ -336,7 +349,16 @@ const LandingPage = () => {
         </div>
       </section>
 
-      <section className="relative bg-gradient-to-br from-orange-600 via-orange-500 to-amber-600 text-white py-24 overflow-hidden">
+      {/* CTA Section — also with mountain background */}
+      <section
+        className="relative text-white py-24 overflow-hidden"
+        style={{
+          backgroundImage: `url(${MountainsBg})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center center',
+        }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-b from-orange-900/75 via-orange-700/70 to-amber-800/80"></div>
         <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0zNiAxOGMzLjMxNCAwIDYgMi42ODYgNiA2cy0yLjY4NiA2LTYgNi02LTIuNjg2LTYtNiAyLjY4Ni02IDYtNnoiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii4xIi8+PC9nPjwvc3ZnPg==')] opacity-20"></div>
 
         <div className="relative max-w-4xl mx-auto px-4 text-center">

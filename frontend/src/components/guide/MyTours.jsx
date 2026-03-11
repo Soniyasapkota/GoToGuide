@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import Layout from '../layout/Layout';
 import { MapPin, Plus, Edit, Trash2, Eye, Star, Clock, Users, DollarSign, Calendar, CheckCircle, XCircle, AlertCircle, ArrowLeft } from 'lucide-react';
 
 const MyTours = () => {
@@ -76,6 +77,7 @@ const MyTours = () => {
   });
 
   return (
+    <Layout>
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
       <header className="bg-white shadow-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
@@ -272,6 +274,7 @@ const MyTours = () => {
         )}
       </div>
     </div>
+    </Layout>
   );
 };
 

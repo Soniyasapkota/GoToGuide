@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import Layout from '../components/layout/Layout';
 import LocationSharingModal from '../components/LocationSharingModal';
 import { 
   MapPin, 
@@ -77,34 +78,10 @@ const PublicGuideProfile = () => {
   if (!guide) return null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center space-x-2">
-            <MapPin className="w-8 h-8 text-orange-600" />
-            <span className="text-2xl font-bold text-gray-900">GoToGuide</span>
-          </Link>
-          
-          <nav className="hidden md:flex items-center space-x-6">
-            <Link to="/tours" className="text-gray-600 hover:text-orange-600">Browse Tours</Link>
-            {user?.role === 'TOURIST' && (
-              <>
-                <Link to="/tourist/dashboard" className="text-gray-600 hover:text-orange-600">Dashboard</Link>
-                <Link to="/tourist/profile" className="text-gray-600 hover:text-orange-600">Profile</Link>
-              </>
-            )}
-          </nav>
+          <Layout>
 
-          <button
-            onClick={logout}
-            className="flex items-center space-x-2 text-gray-600 hover:text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            <LogOut className="w-5 h-5" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </header>
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50">
+      
 
       {/* Back Button */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
@@ -341,6 +318,7 @@ const PublicGuideProfile = () => {
         myRole={user?.role}
       />
     </div>
+    </Layout>
   );
 };
 

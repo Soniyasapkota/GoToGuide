@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import axios from '../../config/axiosConfig';
+import Layout from '../layout/Layout';
 import toast from 'react-hot-toast';
+
 import { useAuth } from '../../context/AuthContext';
 
 import {
@@ -294,48 +296,9 @@ const TourDetail = () => {
   const dateLimits = getDateLimits();
 
   return (
+    <Layout>
     <div className="min-h-screen bg-gray-50">
-      {/* Navbar */}
-      <header className="bg-white shadow-sm sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center space-x-2">
-            <MapPin className="w-8 h-8 text-orange-600" />
-            <span className="text-2xl font-bold text-gray-900">GoToGuide</span>
-          </Link>
-          
-          <nav className="hidden md:flex items-center space-x-6">
-            <Link to="/tours" className="text-gray-600 hover:text-orange-600 transition-colors">Browse Tours</Link>
-            {user?.role === 'TOURIST' && (
-              <>
-                <Link to="/tourist/dashboard" className="text-gray-600 hover:text-orange-600 transition-colors">Dashboard</Link>
-                <a href="#" className="text-gray-600 hover:text-orange-600 transition-colors">My Bookings</a>
-              </>
-            )}
-            {user?.role === 'GUIDE' && (
-              <>
-                <Link to="/guide/dashboard" className="text-gray-600 hover:text-orange-600 transition-colors">Dashboard</Link>
-                <Link to="/guide/my-tours" className="text-gray-600 hover:text-orange-600 transition-colors">My Tours</Link>
-              </>
-            )}
-            <a href="#" className="text-gray-600 hover:text-orange-600 transition-colors">Profile</a>
-          </nav>
-
-          <div className="flex items-center space-x-4">
-            <div className="hidden md:flex items-center space-x-2 text-sm text-gray-600">
-              <UserIcon className="w-4 h-4" />
-              <span>{user?.name}</span>
-            </div>
-            <button
-              onClick={logout}
-              className="flex items-center space-x-2 text-gray-600 hover:text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors"
-            >
-              <LogOut className="w-5 h-5" />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
+     
       {/* Back Button */}
       <div className="max-w-7xl mx-auto px-4 pt-6">
         <button
@@ -712,44 +675,9 @@ const TourDetail = () => {
         </div>
       </div>
 
-      {/* Footer */}
-      <footer className="bg-gray-900 text-white py-12 mt-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-3 gap-8 mb-8">
-            <div>
-              <div className="flex items-center space-x-3 mb-4">
-                <MapPin className="w-6 h-6 text-orange-500" />
-                <span className="text-xl font-bold">GoToGuide</span>
-              </div>
-              <p className="text-gray-400 text-sm">
-                Connecting travelers with verified local guides for unforgettable experiences.
-              </p>
-            </div>
-
-            <div>
-              <h4 className="font-bold mb-3">Quick Links</h4>
-              <ul className="space-y-2 text-sm text-gray-400">
-                <li><Link to="/tours" className="hover:text-orange-500 transition-colors">Browse Tours</Link></li>
-                <li><Link to="/" className="hover:text-orange-500 transition-colors">Home</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-bold mb-3">Contact</h4>
-              <ul className="space-y-2 text-sm text-gray-400">
-                <li>Kathmandu, Nepal</li>
-                <li>+977 1234567890</li>
-                <li>info@gotoguide.com</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="border-t border-gray-800 pt-6 text-center text-sm text-gray-400">
-            © 2025 GoToGuide. All rights reserved.
-          </div>
-        </div>
-      </footer>
+      
     </div>
+    </Layout>
   );
 };
 

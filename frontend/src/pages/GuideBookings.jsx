@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Calendar, MapPin, Users, DollarSign, MessageCircle, Phone, Mail, ArrowLeft } from 'lucide-react';
 import axios from '../config/axiosConfig';
 import toast from 'react-hot-toast';
+import Layout from '../components/layout/Layout';
 
 const GuideBookings = () => {
   const navigate = useNavigate();
@@ -40,6 +41,7 @@ const GuideBookings = () => {
   }
 
   return (
+    <Layout>
     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50 py-8">
       <div className="max-w-7xl mx-auto px-4">
         <button
@@ -165,6 +167,7 @@ const GuideBookings = () => {
         )}
       </div>
     </div>
+    </Layout>
   );
 };
 
