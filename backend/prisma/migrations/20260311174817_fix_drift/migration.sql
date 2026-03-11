@@ -1,0 +1,1 @@
+-- drift fix: place_recommendations, user_badges, buddy_requests columns added directly to DB

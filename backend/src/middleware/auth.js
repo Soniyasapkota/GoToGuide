@@ -31,7 +31,20 @@ const authenticate = async (req, res, next) => {
         profileImage: true,
         isEmailVerified: true,
         isGuideVerified: true,
-        guideVerificationStatus: true
+        guideVerificationStatus: true,
+
+        bio: true,
+        interests: true,
+        travelStyle: true,
+        budgetRange: true,
+        languagesSpoken: true,
+        gender: true,
+        dateOfBirth: true,
+        city: true,
+        country: true,
+        isProfilePublic: true,
+        createdAt: true,
+        updatedAt: true
       }
     });
 

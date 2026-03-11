@@ -21,9 +21,8 @@ app.use(cors({
 }));
 
 // Body parsers
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 // Static uploads
 app.use(
   '/uploads',
@@ -51,7 +50,6 @@ app.use('/api/trip-planner', require('./src/routes/tripPlannerRoutes'));
 
 
 app.use('/api/social', require('./src/routes/socialRoutes'));           // NEW
-app.use('/api/trips', require('./src/routes/tripGroupRoutes'));         // NEW
 app.use('/api/budgets', require('./src/routes/budgetRoutes'));          // NEW
 
 // Health check
