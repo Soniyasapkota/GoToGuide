@@ -1,23 +1,34 @@
+// src/config/budgetApi.js
 import axios from './axiosConfig';
+const B = '/api/budgets';
 
-const BASE = '/api/budgets';
+// ── Budgets ───────────────────────────────────────────────────────────────────
+export const createBudget  = (data)     => axios.post(B, data);
+export const getMyBudgets  = ()         => axios.get(`${B}/my`);
+export const getBudgetById = (id)       => axios.get(`${B}/${id}`);
+export const updateBudget  = (id, data) => axios.put(`${B}/${id}`, data);
+export const deleteBudget  = (id)       => axios.delete(`${B}/${id}`);
 
-// Budgets
-export const createBudget = (data) => axios.post(`${BASE}`, data);
-export const getMyBudgets = () => axios.get(`${BASE}/my`);
-export const getBudgetById = (id) => axios.get(`${BASE}/${id}`);
-export const updateBudget = (id, data) => axios.put(`${BASE}/${id}`, data);
-export const deleteBudget = (id) => axios.delete(`${BASE}/${id}`);
+// ── Participants ──────────────────────────────────────────────────────────────
+export const addParticipant    = (budgetId, userId) => axios.post(`${B}/${budgetId}/participants`, { userId });
+export const removeParticipant = (budgetId, userId) => axios.delete(`${B}/${budgetId}/participants/${userId}`);
 
-// Expenses
-export const addExpense = (budgetId, data) => axios.post(`${BASE}/${budgetId}/expenses`, data);
-export const getExpenses = (budgetId, params) => axios.get(`${BASE}/${budgetId}/expenses`, { params });
-export const updateExpense = (expenseId, data) => axios.put(`${BASE}/expenses/${expenseId}`, data);
-export const deleteExpense = (expenseId) => axios.delete(`${BASE}/expenses/${expenseId}`);
+// ── Contributions ─────────────────────────────────────────────────────────────
+export const addContribution    = (budgetId, data) => axios.post(`${B}/${budgetId}/contributions`, data);
+export const deleteContribution = (id)             => axios.delete(`${B}/contributions/${id}`);
 
-// Splitting
-export const splitExpense = (expenseId, data) => axios.post(`${BASE}/expenses/${expenseId}/split`, data);
-export const markSplitPaid = (splitId) => axios.put(`${BASE}/splits/${splitId}/paid`);
+// ── Expenses ──────────────────────────────────────────────────────────────────
+export const addExpense    = (budgetId, data)   => axios.post(`${B}/${budgetId}/expenses`, data);
+export const getExpenses   = (budgetId, params) => axios.get(`${B}/${budgetId}/expenses`, { params });
+export const updateExpense = (id, data)         => axios.put(`${B}/expenses/${id}`, data);
+export const deleteExpense = (id)               => axios.delete(`${B}/expenses/${id}`);
 
-// Analytics
-export const getBudgetSummary = (budgetId) => axios.get(`${BASE}/${budgetId}/summary`);
+// ── Splits ────────────────────────────────────────────────────────────────────
+export const splitExpense  = (expenseId, data) => axios.post(`${B}/expenses/${expenseId}/split`, data);
+export const markSplitPaid = (splitId)         => axios.put(`${B}/splits/${splitId}/paid`);
+
+// ── Summary ───────────────────────────────────────────────────────────────────
+export const getBudgetSummary = (id) => axios.get(`${B}/${id}/summary`);
+
+// ── User search ───────────────────────────────────────────────────────────────
+export const searchUsersForSplit = (q) => axios.get(`${B}/users/search?q=${encodeURIComponent(q)}`);
