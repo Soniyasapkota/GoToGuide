@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar, MapPin, DollarSign, Users, Heart, ArrowLeft, Sparkles,
-  Loader, Clock, Hotel, Utensils, Map, AlertCircle, Download,
+  Loader, Clock, Hotel, Utensils, AlertCircle, Download,
   CheckCircle, Info, ExternalLink, Sun, Cloud, CloudRain, Snowflake,
   Star, Globe, ChevronDown, Languages, Navigation
 } from 'lucide-react';
@@ -74,160 +74,6 @@ const weatherEmoji = (code) => {
   return '⛈️';
 };
 
-// ─── Live Weather Widget ────────────────────────────────────────────────────────
-const LiveWeatherWidget = ({ weather }) => {
-  if (!weather) return null;
-  return (
-    <div className="flex items-center gap-3 bg-white border border-blue-200 rounded-xl px-4 py-3 shadow-sm">
-      <span className="text-3xl">{weatherEmoji(weather.weatherCode)}</span>
-      <div className="flex-1">
-        <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-bold text-gray-900">{weather.temperature}°C</span>
-          <span className="text-sm text-gray-400">feels {weather.feelsLike}°C</span>
-        </div>
-        <div className="text-sm text-gray-600">{weather.condition}</div>
-      </div>
-      <div className="text-right text-xs text-gray-500 space-y-0.5">
-        <div>💧 {weather.humidity}%</div>
-        <div>💨 {weather.windSpeed} km/h</div>
-        <div>🌂 {weather.precipitation}mm</div>
-      </div>
-    </div>
-  );
-};
-
-// ─── Dynamic Season Card — fetches real weather from backend ──────────────────
-const SeasonInfoCard = ({ destination, onWeatherLoaded }) => {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    if (!destination) return;
-    setLoading(true);
-    setError(false);
-    setData(null);
-
-    axios.get(`/api/trip-planner/weather/${encodeURIComponent(destination)}`)
-      .then(res => {
-        const d = res.data?.data;
-        setData(d);
-        if (onWeatherLoaded) onWeatherLoaded(d);
-      })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
-  }, [destination]);
-
-  if (loading) return (
-    <div className="mt-4 bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl p-5 animate-pulse">
-      <div className="flex items-center gap-3 mb-4">
-        <div className="w-5 h-5 bg-emerald-200 rounded-full"></div>
-        <div className="h-4 bg-emerald-200 rounded w-48"></div>
-        <div className="ml-auto h-6 w-28 bg-emerald-200 rounded-full"></div>
-      </div>
-      <div className="text-sm text-emerald-700 flex items-center gap-2">
-        <Loader className="w-4 h-4 animate-spin" />
-        Fetching live weather data from Open-Meteo…
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
-        {[1,2,3,4].map(i => <div key={i} className="h-20 bg-emerald-100 rounded-xl"></div>)}
-      </div>
-    </div>
-  );
-
-  if (error) return (
-    <div className="mt-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-700 flex items-center gap-2">
-      <AlertCircle className="w-4 h-4 flex-shrink-0" />
-      Could not fetch live weather. Season info will be AI-generated during plan creation.
-    </div>
-  );
-
-  const season = data?.seasonData;
-  const weather = data?.currentWeather;
-  const climate = data?.monthlyClimate;
-
-  return (
-    <div className="mt-4 space-y-3">
-      {/* Live current weather */}
-      {weather && (
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-            <span className="text-xs font-semibold text-green-700 uppercase tracking-wide">Live weather in {destination} right now</span>
-            <span className="ml-auto text-xs text-gray-400">via Open-Meteo</span>
-          </div>
-          <LiveWeatherWidget weather={weather} />
-        </div>
-      )}
-
-      {/* AI-analyzed season data from real weather */}
-      {season && (
-        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl p-5">
-          <div className="flex items-center gap-2 mb-1">
-            <Sun className="w-5 h-5 text-emerald-600" />
-            <h4 className="font-bold text-emerald-900">Best Time to Visit {destination}</h4>
-            <span className="ml-auto bg-emerald-600 text-white text-xs font-semibold px-3 py-1 rounded-full">{season.best}</span>
-          </div>
-          {season.currentMonthAssessment && (
-            <p className="text-xs text-emerald-700 mb-3 bg-emerald-100 rounded-lg px-3 py-1.5">
-              📅 {season.currentMonthAssessment}
-            </p>
-          )}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            {Object.entries(season.seasons).map(([s, info]) => (
-              <div key={s} className={`p-3 rounded-xl border-2 ${info.rating >= 4 ? 'border-emerald-300 bg-white' : info.rating >= 3 ? 'border-amber-200 bg-amber-50' : 'border-red-200 bg-red-50'}`}>
-                <div className="flex items-center justify-between mb-1">
-                  <SeasonIcon season={s} />
-                  <RatingStars rating={info.rating} />
-                </div>
-                <div className="text-xs font-bold text-gray-800 capitalize">{s}</div>
-                <div className="text-xs text-gray-500 mb-1">{info.months}</div>
-                <div className="text-xs text-gray-600 leading-tight">{info.desc}</div>
-              </div>
-            ))}
-          </div>
-          {/* Climate extremes from real data */}
-          {(season.rainiestMonth || season.hottestMonth) && (
-            <div className="mt-3 flex flex-wrap gap-2 text-xs">
-              {season.hottestMonth  && <span className="bg-red-50 border border-red-200 text-red-700 px-2 py-1 rounded-full">🌡️ Hottest: {season.hottestMonth}</span>}
-              {season.coldestMonth  && <span className="bg-blue-50 border border-blue-200 text-blue-700 px-2 py-1 rounded-full">🥶 Coldest: {season.coldestMonth}</span>}
-              {season.rainiestMonth && <span className="bg-indigo-50 border border-indigo-200 text-indigo-700 px-2 py-1 rounded-full">🌧️ Rainiest: {season.rainiestMonth}</span>}
-              {season.driestMonth   && <span className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-2 py-1 rounded-full">☀️ Driest: {season.driestMonth}</span>}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Monthly climate bar chart */}
-      {climate && climate.length > 0 && (
-        <div className="bg-white border border-gray-100 rounded-2xl p-4">
-          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Monthly Rainfall (mm) — real measured data</div>
-          <div className="flex items-end gap-1 h-16">
-            {climate.map((m) => {
-              const maxPrecip = Math.max(...climate.map(c => c.totalPrecip || 0));
-              const height = maxPrecip > 0 ? Math.round(((m.totalPrecip || 0) / maxPrecip) * 100) : 0;
-              const isWet = (m.totalPrecip || 0) > 100;
-              return (
-                <div key={m.month} className="flex-1 flex flex-col items-center gap-1" title={`${m.monthName}: ${m.totalPrecip}mm`}>
-                  <div
-                    className={`w-full rounded-sm ${isWet ? 'bg-blue-400' : 'bg-emerald-400'} transition-all`}
-                    style={{ height: `${Math.max(height, 4)}%` }}
-                  ></div>
-                  <span className="text-xs text-gray-400" style={{ fontSize: '9px' }}>{m.monthName.slice(0,1)}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex justify-between text-xs text-gray-400 mt-1">
-            <span className="flex items-center gap-1"><span className="w-2 h-2 bg-blue-400 rounded-sm inline-block"></span>Wet (&gt;100mm)</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 bg-emerald-400 rounded-sm inline-block"></span>Dry</span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
 // ─── Main component ────────────────────────────────────────────────────────────
 const TripPlanner = () => {
   const navigate = useNavigate();
@@ -251,15 +97,15 @@ const TripPlanner = () => {
 
   // All 77 districts of Nepal grouped by province
   const NEPAL_DESTINATIONS = {
-    'Province No. 1 (Koshi)': [
+    'Koshi Province': [
       'Bhojpur','Dhankuta','Ilam','Jhapa','Khotang','Morang','Okhaldhunga',
       'Panchthar','Sankhuwasabha','Solukhumbu','Sunsari','Taplejung','Terhathum','Udayapur'
     ],
-    'Province No. 2 (Madhesh)': [
+    'Madhesh Province': [
       'Bara','Dhanusha','Mahottari','Parsa','Rautahat','Saptari','Sarlahi','Siraha'
     ],
     'Bagmati Province': [
-      'Bhaktapur','Chitwan','Dhading','Dolakha','Kavrepalanchok','Kathmandu',
+      'Bhaktapur','Chitwan','Dhading','Dolakha','Kathmandu','Kavrepalanchok',
       'Lalitpur','Makwanpur','Nuwakot','Ramechhap','Rasuwa','Sindhuli','Sindhupalchok'
     ],
     'Gandaki Province': [
@@ -267,12 +113,12 @@ const TripPlanner = () => {
       'Nawalpur','Parbat','Syangja','Tanahun'
     ],
     'Lumbini Province': [
-      'Arghakhanchi','Banke','Bardiya','Dang','Eastern Rukum','Gulmi',
-      'Kapilvastu','Nawalparasi West','Palpa','Pyuthan','Rolpa','Rupandehi'
+      'Arghakhanchi','Banke','Bardiya','Dang','Gulmi','Kapilvastu',
+      'Palpa','Parasi','Pyuthan','Rolpa','Rukum East','Rupandehi'
     ],
     'Karnali Province': [
       'Dailekh','Dolpa','Humla','Jajarkot','Jumla','Kalikot','Mugu',
-      'Salyan','Surkhet','Western Rukum'
+      'Rukum West','Salyan','Surkhet'
     ],
     'Sudurpashchim Province': [
       'Achham','Baitadi','Bajhang','Bajura','Dadeldhura','Darchula',
@@ -287,7 +133,6 @@ const TripPlanner = () => {
         return acc;
       }, {})
     : NEPAL_DESTINATIONS;
-
 
   const travelStyles = [
     { value: 'backpacker', emoji: '🎒', label: 'Backpacker', desc: 'Budget-friendly, hostels, local transport' },
@@ -395,7 +240,7 @@ const TripPlanner = () => {
         <div className="relative mb-2">
           <input
             type="text"
-            placeholder="Search any district (e.g. Solukhumbu, Mustang, Pokhara…)"
+            placeholder="Search any district (e.g. Solukhumbu, Mustang, Kathmandu…)"
             value={destSearch}
             onChange={(e) => setDestSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-t-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-400 bg-white"
@@ -406,7 +251,7 @@ const TripPlanner = () => {
           )}
         </div>
 
-        {/* Selected value display / grouped select */}
+        {/* Grouped district select */}
         <select
           value={formData.destination}
           onChange={(e) => setFormData({ ...formData, destination: e.target.value })}
@@ -429,8 +274,6 @@ const TripPlanner = () => {
             <span>Selected: <strong>{formData.destination}</strong></span>
           </div>
         )}
-
-        {formData.destination && <SeasonInfoCard destination={formData.destination} />}
       </div>
 
       <div className="grid md:grid-cols-2 gap-4">
