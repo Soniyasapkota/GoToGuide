@@ -25,6 +25,12 @@ const WMO = {
   95:'Thunderstorm',96:'Thunderstorm with hail',99:'Severe thunderstorm'
 };
 
+// ─── Model config ───────────────────────────────────────────────────────────
+// gemini-3.1-flash-lite : 15 RPM, 250K TPM, 500 RPD  ← best free tier option
+// gemini-2.5-flash-lite : 10 RPM, 250K TPM,  20 RPD  ← fallback
+const GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+
 // ─── 1. Geocode any Nepal district via Open-Meteo free geocoding API ────────
 const geocodeDestination = async (destination) => {
   try {
@@ -71,7 +77,6 @@ const fetchWeatherData = async (lat, lng, destination) => {
       })
     ]);
 
-    // Current weather
     const cur = currentRes.data.current;
     const currentWeather = {
       temperature: Math.round(cur.temperature_2m),
@@ -85,7 +90,6 @@ const fetchWeatherData = async (lat, lng, destination) => {
       fetchedAt: new Date().toISOString()
     };
 
-    // Monthly averages from historical data
     const daily = climateRes.data.daily;
     const buckets = {};
     for (let m = 1; m <= 12; m++) buckets[m] = { max: [], min: [], precip: [], sun: [] };
@@ -119,71 +123,7 @@ const fetchWeatherData = async (lat, lng, destination) => {
   }
 };
 
-// ─── 3. Ask Gemini to analyze real weather data → dynamic season ratings ─────
-const analyzeSeasonWithGemini = async (destination, weatherData) => {
-  if (!weatherData) return null;
-  const { currentWeather, monthlyClimate, currentMonth } = weatherData;
-
-  const table = monthlyClimate.map(m =>
-    `${m.monthName}: max ${m.avgMaxTemp}C / min ${m.avgMinTemp}C / rain ${m.totalPrecip}mm / sun ${m.avgSunshineHours}h`
-  ).join('\n');
-
-  const currentMonthName = MONTH_NAMES[currentMonth - 1];
-  const prompt = [
-    `You are a Nepal travel weather analyst. Analyze this REAL measured weather data for ${destination} and return season travel ratings.`,
-    ``,
-    `RIGHT NOW in ${destination}:`,
-    `Temperature: ${currentWeather.temperature}C (feels like ${currentWeather.feelsLike}C)`,
-    `Condition: ${currentWeather.condition}`,
-    `Humidity: ${currentWeather.humidity}%`,
-    `Wind: ${currentWeather.windSpeed} km/h`,
-    `Cloud cover: ${currentWeather.cloudCover}%`,
-    ``,
-    `ACTUAL MONTHLY CLIMATE (past 12 months measured data):`,
-    table,
-    ``,
-    `Current month: ${currentMonthName}`,
-    ``,
-    `Rules: Respond ONLY with valid JSON — no markdown, no backticks, no extra text.`,
-    `Base all ratings and descriptions strictly on the numeric data above.`,
-    `Rating scale: 1=avoid, 2=poor, 3=okay, 4=good, 5=excellent.`,
-    ``,
-    `Required JSON structure:`,
-    `{`,
-    `  "best": "best months string based on data",`,
-    `  "currentMonthAssessment": "one sentence about visiting in ${currentMonthName} referencing real numbers",`,
-    `  "currentConditionSummary": "friendly one-liner about right-now conditions",`,
-    `  "seasons": {`,
-    `    "spring": { "months": "Mar-May", "rating": 4, "desc": "evidence-based description with actual temp/rain numbers" },`,
-    `    "summer": { "months": "Jun-Aug", "rating": 2, "desc": "evidence-based description with actual temp/rain numbers" },`,
-    `    "autumn": { "months": "Sep-Nov", "rating": 5, "desc": "evidence-based description with actual temp/rain numbers" },`,
-    `    "winter": { "months": "Dec-Feb", "rating": 3, "desc": "evidence-based description with actual temp/rain numbers" }`,
-    `  },`,
-    `  "rainiestMonth": "month name from data",`,
-    `  "driestMonth": "month name from data",`,
-    `  "hottestMonth": "month name from data",`,
-    `  "coldestMonth": "month name from data"`,
-    `}`,
-  ].join('\n');
-
-  const res = await axios.post(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-    {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 800, responseMimeType: 'application/json' }
-    },
-    { headers: { 'Content-Type': 'application/json' }, timeout: 30000 }
-  );
-
-  let text = res.data.candidates[0].content.parts[0].text.trim()
-    .replace(/```json\s*/g, '').replace(/```\s*/g, '');
-  const first = text.indexOf('{'), last = text.lastIndexOf('}');
-  if (first >= 0 && last >= 0) text = text.slice(first, last + 1);
-  text = text.replace(/,(\s*[}\]])/g, '$1');
-  return JSON.parse(text);
-};
-
-// ─── 4. Main: geocode + real weather + Gemini trip plan ─────────────────────
+// ─── 3. Single Gemini call: full trip plan + season data ────────────────────
 const generateTripPlan = async (tripData) => {
   try {
     const {
@@ -194,43 +134,36 @@ const generateTripPlan = async (tripData) => {
 
     const currencyInfo = CURRENCY_RATES[currency] || CURRENCY_RATES.USD;
 
-    // Parallel: geocode + nothing else yet (weather needs coords)
+    // Step 1: geocode — free, no Gemini quota used
     const coords = await geocodeDestination(destination);
 
-    // Parallel: real weather + will feed into both season analysis AND the trip plan prompt
+    // Step 2: weather from Open-Meteo — free, no Gemini quota used
     const weatherData = await fetchWeatherData(coords.lat, coords.lng, destination);
 
-    // Season analysis (Gemini reads real weather data)
-    let dynamicSeasonData = null;
-    try {
-      dynamicSeasonData = await analyzeSeasonWithGemini(destination, weatherData);
-    } catch (e) {
-      console.warn('Season analysis skipped:', e.message);
-    }
-
-    // Build weather context block to inject into main trip prompt
+    // Step 3: build weather context for the prompt
     let weatherContext = '';
     if (weatherData) {
       const { currentWeather, monthlyClimate } = weatherData;
       weatherContext = `
-LIVE WEATHER DATA FOR ${destination.toUpperCase()} (fetched from Open-Meteo right now):
+LIVE WEATHER DATA FOR ${destination.toUpperCase()} (from Open-Meteo):
 Current: ${currentWeather.temperature}C (feels ${currentWeather.feelsLike}C), ${currentWeather.condition}, ${currentWeather.humidity}% humidity, ${currentWeather.windSpeed}km/h wind
 
 Monthly climate averages (real measured data):
 ${monthlyClimate.map(m => `${m.monthName}: ${m.avgMaxTemp}C max / ${m.totalPrecip}mm rain / ${m.avgSunshineHours}h sun`).join(' | ')}
 
 Use this data to:
-- Make bestTimeToVisit evidence-based not generic
-- Add weather-specific tips to activities  
+- Make bestTimeToVisit evidence-based, not generic
+- Add weather-specific tips to activities
 - Tailor packing list to current conditions
+- Base ALL seasonData ratings and descriptions strictly on these numbers
 `;
     }
 
-    // NOTE: The JSON schema uses NO template literals inside string values to avoid
-    // confusing Gemini into reproducing them verbatim in its output.
     const currSym = currencyInfo.symbol;
     const currName = currencyInfo.name;
+    const currentMonthName = MONTH_NAMES[new Date().getMonth()];
 
+    // Step 4: ONE Gemini call — trip plan + seasonData combined
     const prompt = [
       `You are an expert Nepal travel planner. Create a detailed ${days}-day itinerary for ${destination}, Nepal.`,
       ``,
@@ -242,22 +175,38 @@ Use this data to:
       `- Interests: ${interests.join(', ')}`,
       `- Group Type: ${groupType}`,
       `- Dates: ${startDate || 'flexible'} to ${endDate || 'flexible'}`,
-      `- Currency to use for ALL prices: ${currName} (symbol: ${currSym})`,
+      `- Currency for ALL prices: ${currName} (symbol: ${currSym})`,
+      `- Current month: ${currentMonthName}`,
       ``,
       weatherContext,
       `RULES:`,
       `1. Respond with ONLY valid JSON — no markdown, no backticks, no comments, no extra text.`,
-      `2. Every price/cost field MUST use the currency symbol "${currSym}" followed by a number. Example: "${currSym}1500"`,
+      `2. Every price/cost field MUST use "${currSym}" followed by a number. Example: "${currSym}1500"`,
       `3. Create exactly ${days} day objects in the "days" array.`,
       `4. Use REAL existing restaurants, hotels, and places in ${destination}, Nepal.`,
       `5. googleMapsQuery must be a real searchable string (e.g. "Boudhanath Stupa Kathmandu").`,
+      `6. seasonData ratings must be integers 1-5 based strictly on the weather numbers above.`,
       ``,
-      `Respond with JSON matching this exact structure (replace ALL placeholder text with real content):`,
+      `Required JSON structure:`,
       `{`,
       `  "tripTitle": "string",`,
-      `  "overview": "string - 2-3 sentences, mention current weather if relevant",`,
-      `  "bestTimeToVisit": "string - evidence-based using real weather data above",`,
+      `  "overview": "string - 2-3 sentences",`,
+      `  "bestTimeToVisit": "string - evidence-based using real weather data",`,
       `  "weatherAdvisory": "string - specific advice based on live conditions",`,
+      `  "seasonData": {`,
+      `    "best": "best months string based on weather data",`,
+      `    "currentMonthAssessment": "one sentence about visiting in ${currentMonthName} with real numbers",`,
+      `    "seasons": {`,
+      `      "spring": { "months": "Mar-May", "rating": 4, "desc": "description with actual temp/rain numbers" },`,
+      `      "summer": { "months": "Jun-Aug", "rating": 2, "desc": "description with actual temp/rain numbers" },`,
+      `      "autumn": { "months": "Sep-Nov", "rating": 5, "desc": "description with actual temp/rain numbers" },`,
+      `      "winter": { "months": "Dec-Feb", "rating": 3, "desc": "description with actual temp/rain numbers" }`,
+      `    },`,
+      `    "rainiestMonth": "month name",`,
+      `    "driestMonth": "month name",`,
+      `    "hottestMonth": "month name",`,
+      `    "coldestMonth": "month name"`,
+      `  },`,
       `  "budgetBreakdown": {`,
       `    "accommodation": "string with ${currSym} amount",`,
       `    "food": "string with ${currSym} amount",`,
@@ -318,9 +267,9 @@ Use this data to:
       `}`,
     ].join('\n');
 
-    console.log('Generating trip plan with Gemini...');
+    console.log(`Generating trip plan with ${GEMINI_MODEL}...`);
     const res = await axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
+      `${GEMINI_URL}?key=${process.env.GEMINI_API_KEY}`,
       {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.7, maxOutputTokens: 8192, responseMimeType: 'application/json' }
@@ -341,11 +290,10 @@ Use this data to:
       tripPlan = JSON.parse(text.replace(/'/g, '"'));
     }
 
-    // Attach real data
+    // Attach real Open-Meteo data (seasonData already inside tripPlan from Gemini)
     tripPlan.currency = currencyInfo;
     tripPlan.liveWeather = weatherData?.currentWeather || null;
     tripPlan.monthlyClimate = weatherData?.monthlyClimate || null;
-    tripPlan.seasonData = dynamicSeasonData; // AI-analyzed from real Open-Meteo data
 
     // Build Google Maps URLs
     if (tripPlan.days) {
@@ -355,9 +303,14 @@ Use this data to:
           ...a,
           googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.googleMapsQuery || a.location)}`
         })),
-        meals: Object.fromEntries(['breakfast','lunch','dinner'].map(t => {
+        meals: Object.fromEntries(['breakfast', 'lunch', 'dinner'].map(t => {
           const m = day.meals?.[t];
-          return [t, m ? { ...m, googleMapsUrl: m.googleMapsQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.googleMapsQuery)}` : null } : null];
+          return [t, m ? {
+            ...m,
+            googleMapsUrl: m.googleMapsQuery
+              ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.googleMapsQuery)}`
+              : null
+          } : null];
         })),
         accommodation: day.accommodation ? {
           ...day.accommodation,
@@ -373,20 +326,18 @@ Use this data to:
 
   } catch (error) {
     console.error('Error:', error.response?.data || error.message);
-    if (error.response?.status === 429) throw new Error('Rate limit exceeded. Please try again.');
+    if (error.response?.status === 429) throw new Error('Rate limit exceeded. Please try again in a moment.');
     if (error.response?.status === 403) throw new Error('Invalid Gemini API key.');
     if (error.message?.includes('JSON')) throw new Error('AI returned invalid response. Please try again.');
     throw new Error('Failed to generate trip plan. Please try again.');
   }
 };
 
-// ─── Standalone endpoint: just weather + season for a destination ────────────
+// ─── Standalone endpoint: weather only, zero Gemini quota used ──────────────
 const getDestinationWeather = async (destination) => {
   const coords = await geocodeDestination(destination);
   const weatherData = await fetchWeatherData(coords.lat, coords.lng, destination);
-  let seasonData = null;
-  try { seasonData = await analyzeSeasonWithGemini(destination, weatherData); } catch (e) {}
-  return { ...weatherData, seasonData, coords };
+  return { ...weatherData, coords };
 };
 
 module.exports = { generateTripPlan, getDestinationWeather, CURRENCY_RATES };
