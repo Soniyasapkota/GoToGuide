@@ -1,5 +1,7 @@
 const { prisma } = require('../config/database');
 const { deleteFile } = require('../config/fileStorage');
+const { notifyAllTourists } = require('../helpers/notificationHelper');
+
 
 // @desc    Create a new tour
 // @route   POST /api/tours
