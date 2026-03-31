@@ -5,7 +5,6 @@ const { notifyAllTourists } = require('../helpers/notificationHelper');
 
 // @desc    Create a new tour
 // @route   POST /api/tours
-// @access  Private/Guide
 const createTour = async (req, res) => {
   try {
     const {
@@ -21,23 +20,23 @@ const createTour = async (req, res) => {
       itinerary,
       mapData,
       images,
-      availability // NEW
+      availability
     } = req.body;
-
+ 
     if (!title || !description || !destination || !duration || !price || !maxGroupSize || !difficulty) {
       return res.status(400).json({
         status: 'error',
         message: 'Please provide all required fields'
       });
     }
-
+ 
     const parsedInclusions = typeof inclusions === 'string' ? JSON.parse(inclusions) : inclusions;
     const parsedExclusions = typeof exclusions === 'string' ? JSON.parse(exclusions) : exclusions;
     const parsedItinerary = typeof itinerary === 'string' ? JSON.parse(itinerary) : itinerary;
     const parsedMapData = typeof mapData === 'string' ? JSON.parse(mapData) : mapData;
     const parsedImages = typeof images === 'string' ? JSON.parse(images) : images;
     const parsedAvailability = typeof availability === 'string' ? JSON.parse(availability) : availability;
-
+ 
     // Create tour with availability
     const tour = await prisma.tour.create({
       data: {
@@ -78,7 +77,28 @@ const createTour = async (req, res) => {
         availability: true
       }
     });
-
+ 
+    // ✅ NOTIFY ALL TOURISTS ABOUT NEW TOUR (only if tour has availability)
+    if (tour.availability && tour.availability.length > 0) {
+      try {
+        await notifyAllTourists(
+          'NEW_TOUR',
+          'New Tour Available!',
+          `${req.user.name} posted a new tour: ${title} in ${destination}`,
+          `/tours/${tour.id}`,
+          req.user.id,
+          {
+            tourId: tour.id,
+            destination,
+            price: parseFloat(price)
+          }
+        );
+      } catch (notifError) {
+        console.error('Notification error:', notifError);
+        // Don't fail tour creation if notification fails
+      }
+    }
+ 
     res.status(201).json({
       status: 'success',
       message: 'Tour created successfully! It will be visible after admin verification.',

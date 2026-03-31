@@ -6,10 +6,11 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const paypal = require('@paypal/checkout-server-sdk');
 const paypalClient = require('../config/paypalConfig');
 
+// ADD NOTIFICATION HELPER
+const { createNotification } = require('../helpers/notificationHelper');
+
 const prisma = new PrismaClient();
 const PLATFORM_FEE_PERCENTAGE = 15;
-
-
 
 // Create Booking (Supports both PayPal and Stripe)
 router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
@@ -159,12 +160,12 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
         clientSecret: paymentIntent.client_secret
       };
 
-    }  else if (paymentMethod === 'paypal') {
-  // Don't create PayPal order here - it will be created by the frontend
-  paymentData = {
-    method: 'paypal'
-  };
-}
+    } else if (paymentMethod === 'paypal') {
+      // Don't create PayPal order here - it will be created by the frontend
+      paymentData = {
+        method: 'paypal'
+      };
+    }
 
     res.json({
       status: 'success',
@@ -182,7 +183,6 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
     });
   }
 });
-
 
 router.post('/create-paypal-order', authenticate, async (req, res) => {
   try {
@@ -224,8 +224,8 @@ router.post('/create-paypal-order', authenticate, async (req, res) => {
 
     const order = await paypalClient.client().execute(request);
 
-    console.log("✅ PayPal Order Created:");
-console.log(JSON.stringify(order.result, null, 2));
+    console.log("PayPal Order Created:");
+    console.log(JSON.stringify(order.result, null, 2));
 
     // Update booking with PayPal order ID
     await prisma.booking.update({
@@ -248,7 +248,7 @@ console.log(JSON.stringify(order.result, null, 2));
   }
 });
 
-// Verify Stripe Payment
+// UPDATED: Verify Stripe Payment - WITH NOTIFICATIONS
 router.post('/verify-stripe-payment', authenticate, async (req, res) => {
   try {
     const { bookingId, paymentIntentId } = req.body;
@@ -307,12 +307,77 @@ router.post('/verify-stripe-payment', authenticate, async (req, res) => {
         })
       ]);
 
+      //  SEND NOTIFICATIONS
+      try {
+        // Notify tourist - payment success
+        await createNotification(
+          updatedBooking.touristId,
+          'PAYMENT_SUCCESS',
+          'Payment Successful!',
+          `Your payment of $${booking.totalAmount.toFixed(2)} for ${updatedBooking.tour.title} was successful`,
+          `/tourist/bookings`,
+          null,
+          { bookingId, amount: parseFloat(booking.totalAmount) }
+        );
+
+        // Notify tourist - booking confirmed
+        await createNotification(
+          updatedBooking.touristId,
+          'BOOKING_CONFIRMED',
+          'Booking Confirmed!',
+          `Your booking for ${updatedBooking.tour.title} is confirmed`,
+          `/tourist/bookings`,
+          updatedBooking.guideId,
+          { bookingId, tourTitle: updatedBooking.tour.title }
+        );
+
+        // Notify guide - new booking
+        await createNotification(
+          updatedBooking.guideId,
+          'BOOKING_CONFIRMED',
+          'New Booking Received!',
+          `${updatedBooking.tourist.name} booked your tour: ${updatedBooking.tour.title}`,
+          `/guide/bookings`,
+          updatedBooking.touristId,
+          { bookingId, tourTitle: updatedBooking.tour.title }
+        );
+
+        // Notify guide - payment received
+        await createNotification(
+          updatedBooking.guideId,
+          'PAYMENT_SUCCESS',
+          'Payment Received!',
+          `Payment of $${booking.guideEarnings.toFixed(2)} received for ${updatedBooking.tour.title}`,
+          `/guide/earnings`,
+          null,
+          { bookingId, amount: parseFloat(booking.guideEarnings) }
+        );
+      } catch (notifError) {
+        console.error('Notification error:', notifError);
+        // Don't fail payment if notification fails
+      }
+
       res.json({
         status: 'success',
         message: 'Payment confirmed',
         data: { booking: updatedBooking, payment }
       });
     } else {
+      //  NOTIFY PAYMENT FAILURE
+      try {
+        await createNotification(
+          booking.touristId,
+          'PAYMENT_FAILED',
+          'Payment Failed',
+          `Your payment for ${booking.tour.title} failed. Please try again.`,
+          `/tourist/bookings`,
+          null,
+          { bookingId }
+        );
+      } catch (notifError) {
+        console.error('Notification error:', notifError);
+      }
+
       res.status(400).json({
         status: 'error',
         message: 'Payment not successful'
@@ -329,7 +394,7 @@ router.post('/verify-stripe-payment', authenticate, async (req, res) => {
   }
 });
 
-/// Verify PayPal Payment
+// UPDATED: Verify PayPal Payment - WITH NOTIFICATIONS
 router.post('/verify-paypal-payment', authenticate, async (req, res) => {
   try {
     const { orderId, bookingReference } = req.body;
@@ -342,7 +407,12 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
     }
 
     const booking = await prisma.booking.findUnique({
-      where: { bookingReference }
+      where: { bookingReference },
+      include: {
+        tour: true,
+        tourist: { select: { id: true, name: true, email: true } },
+        guide: { select: { id: true, name: true, email: true } }
+      }
     });
 
     if (!booking) {
@@ -391,6 +461,55 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
           })
         ]);
 
+        // SEND NOTIFICATIONS (same as Stripe)
+        try {
+          // Notify tourist - payment success
+          await createNotification(
+            updatedBooking.touristId,
+            'PAYMENT_SUCCESS',
+            'Payment Successful!',
+            `Your payment of $${booking.totalAmount.toFixed(2)} for ${updatedBooking.tour.title} was successful`,
+            `/tourist/bookings`,
+            null,
+            { bookingId: booking.id, amount: parseFloat(booking.totalAmount) }
+          );
+
+          // Notify tourist - booking confirmed
+          await createNotification(
+            updatedBooking.touristId,
+            'BOOKING_CONFIRMED',
+            'Booking Confirmed!',
+            `Your booking for ${updatedBooking.tour.title} is confirmed`,
+            `/tourist/bookings`,
+            updatedBooking.guideId,
+            { bookingId: booking.id, tourTitle: updatedBooking.tour.title }
+          );
+
+          // Notify guide - new booking
+          await createNotification(
+            updatedBooking.guideId,
+            'BOOKING_CONFIRMED',
+            'New Booking Received!',
+            `${updatedBooking.tourist.name} booked your tour: ${updatedBooking.tour.title}`,
+            `/guide/bookings`,
+            updatedBooking.touristId,
+            { bookingId: booking.id, tourTitle: updatedBooking.tour.title }
+          );
+
+          // Notify guide - payment received
+          await createNotification(
+            updatedBooking.guideId,
+            'PAYMENT_SUCCESS',
+            'Payment Received!',
+            `Payment of $${booking.guideEarnings.toFixed(2)} received for ${updatedBooking.tour.title}`,
+            `/guide/earnings`,
+            null,
+            { bookingId: booking.id, amount: parseFloat(booking.guideEarnings) }
+          );
+        } catch (notifError) {
+          console.error('Notification error:', notifError);
+        }
+
         res.json({
           status: 'success',
           message: 'Payment verified successfully',
@@ -410,6 +529,21 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
           paymentStatus: 'FAILED'
         }
       });
+
+      //  NOTIFY PAYMENT FAILURE
+      try {
+        await createNotification(
+          booking.touristId,
+          'PAYMENT_FAILED',
+          'Payment Failed',
+          `Your PayPal payment for ${booking.tour.title} failed. Please try again.`,
+          `/tourist/bookings`,
+          null,
+          { bookingId: booking.id }
+        );
+      } catch (notifError) {
+        console.error('Notification error:', notifError);
+      }
 
       res.status(400).json({
         status: 'error',
@@ -460,7 +594,7 @@ router.delete('/:bookingId/abandon', authenticate, async (req, res) => {
   }
 });
 
-// Cancel Booking (with refunds)
+// UPDATED: Cancel Booking - WITH NOTIFICATIONS
 router.post('/:bookingId/cancel', authenticate, async (req, res) => {
   try {
     const { bookingId } = req.params;
@@ -469,7 +603,12 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
 
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
-      include: { payment: true }
+      include: { 
+        payment: true,
+        tour: true,
+        tourist: { select: { name: true } },
+        guide: { select: { name: true } }
+      }
     });
 
     if (!booking) {
@@ -547,6 +686,33 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
       }
     });
 
+    // SEND CANCELLATION NOTIFICATIONS
+    try {
+      // Notify tourist
+      await createNotification(
+        booking.touristId,
+        'BOOKING_CANCELLED',
+        'Booking Cancelled',
+        `Your booking for ${booking.tour.title} has been cancelled. Refund: $${refundAmount.toFixed(2)}`,
+        `/tourist/bookings`,
+        null,
+        { bookingId, refundAmount }
+      );
+
+      // Notify guide
+      await createNotification(
+        booking.guideId,
+        'BOOKING_CANCELLED',
+        'Booking Cancelled',
+        `${booking.tourist.name} cancelled their booking for ${booking.tour.title}`,
+        `/guide/bookings`,
+        booking.touristId,
+        { bookingId }
+      );
+    } catch (notifError) {
+      console.error('Notification error:', notifError);
+    }
+
     res.json({
       status: 'success',
       message: `Booking cancelled. Refund: $${refundAmount.toFixed(2)}`,
@@ -572,7 +738,8 @@ router.get('/my-bookings', authenticate, authorizeRoles('TOURIST'), async (req, 
           include: {
             guide: { select: { id: true, name: true, email: true, phone: true } }
           }
-        }
+        },
+        review: true,
       },
       orderBy: { createdAt: 'desc' }
     });
