@@ -20,6 +20,8 @@ model User {
   updatedAt                DateTime                @updatedAt
   emailVerificationExpires DateTime?
   emailVerificationToken   String?                 @unique
+  passwordResetToken       String?  @unique   
+  passwordResetExpires     DateTime?           
   guideDocuments           String[]
   guideVerificationStatus  VerificationStatus?
   isEmailVerified          Boolean                 @default(false)
@@ -73,6 +75,9 @@ model User {
   budgetParticipations BudgetParticipant[]  @relation("BudgetParticipants")  
   budgetContributions  BudgetContribution[] @relation("BudgetContributions") 
 
+  notifications       Notification[]   @relation("UserNotifications")
+  sentNotifications   Notification[]   @relation("NotificationActor")
+
   @@map("users")
 }
 
@@ -103,7 +108,9 @@ model Tour {
   availability       TourAvailability[]
   tourConnections    TourConnection[]
   guide              User               @relation("GuideTours", fields: [guideId], references: [id], onDelete: Cascade)
-
+  isSuspended   Boolean   @default(false)
+  suspendedAt   DateTime?
+  suspendReason String?
   @@map("tours")
 }
 
@@ -767,6 +774,29 @@ model BudgetContribution {
   @@map("budget_contributions")
 }
 
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  actorId   String?
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  metadata  Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user      User             @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  actor     User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([actorId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@index([type])
+  @@map("notifications")
+}
+
 enum UserRole {
   ADMIN
   GUIDE
@@ -936,4 +966,13 @@ enum SplitMethod {
   EQUAL
   CUSTOM
   PERCENTAGE
+}
+
+enum NotificationType {
+  NEW_MESSAGE
+  NEW_TOUR
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
 }
