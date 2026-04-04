@@ -6,7 +6,7 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const paypal = require('@paypal/checkout-server-sdk');
 const paypalClient = require('../config/paypalConfig');
 
-// ADD NOTIFICATION HELPER
+// ✅ ADD NOTIFICATION HELPER
 const { createNotification } = require('../helpers/notificationHelper');
 
 const prisma = new PrismaClient();
@@ -224,7 +224,7 @@ router.post('/create-paypal-order', authenticate, async (req, res) => {
 
     const order = await paypalClient.client().execute(request);
 
-    console.log("PayPal Order Created:");
+    console.log("✅ PayPal Order Created:");
     console.log(JSON.stringify(order.result, null, 2));
 
     // Update booking with PayPal order ID
@@ -248,7 +248,7 @@ router.post('/create-paypal-order', authenticate, async (req, res) => {
   }
 });
 
-// UPDATED: Verify Stripe Payment - WITH NOTIFICATIONS
+// ✅ UPDATED: Verify Stripe Payment - WITH NOTIFICATIONS
 router.post('/verify-stripe-payment', authenticate, async (req, res) => {
   try {
     const { bookingId, paymentIntentId } = req.body;
@@ -307,7 +307,7 @@ router.post('/verify-stripe-payment', authenticate, async (req, res) => {
         })
       ]);
 
-      //  SEND NOTIFICATIONS
+      // ✅ SEND NOTIFICATIONS
       try {
         // Notify tourist - payment success
         await createNotification(
@@ -363,7 +363,7 @@ router.post('/verify-stripe-payment', authenticate, async (req, res) => {
         data: { booking: updatedBooking, payment }
       });
     } else {
-      //  NOTIFY PAYMENT FAILURE
+      // ✅ NOTIFY PAYMENT FAILURE
       try {
         await createNotification(
           booking.touristId,
@@ -394,7 +394,7 @@ router.post('/verify-stripe-payment', authenticate, async (req, res) => {
   }
 });
 
-// UPDATED: Verify PayPal Payment - WITH NOTIFICATIONS
+// ✅ UPDATED: Verify PayPal Payment - WITH NOTIFICATIONS
 router.post('/verify-paypal-payment', authenticate, async (req, res) => {
   try {
     const { orderId, bookingReference } = req.body;
@@ -461,7 +461,7 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
           })
         ]);
 
-        // SEND NOTIFICATIONS (same as Stripe)
+        // ✅ SEND NOTIFICATIONS (same as Stripe)
         try {
           // Notify tourist - payment success
           await createNotification(
@@ -530,7 +530,7 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
         }
       });
 
-      //  NOTIFY PAYMENT FAILURE
+      // ✅ NOTIFY PAYMENT FAILURE
       try {
         await createNotification(
           booking.touristId,
@@ -594,7 +594,32 @@ router.delete('/:bookingId/abandon', authenticate, async (req, res) => {
   }
 });
 
-// UPDATED: Cancel Booking - WITH NOTIFICATIONS
+// ─── Cancellation policy helper ───────────────────────────────────────────────
+// Tourist:
+//   > 72h before  → 100% refund, no fine
+//   48–72h before → 50% refund, 50% fine (guide 85% / admin 15% of fine)
+//   < 48h before  → 0% refund, full fine (guide 85% / admin 15%)
+//   tour started  → blocked
+// Guide:
+//   any time      → 100% refund to tourist + 10% of booking as fine on guide
+// ──────────────────────────────────────────────────────────────────────────────
+
+async function processGatewayRefund(booking, refundAmount) {
+  if (!booking.payment || refundAmount <= 0) return;
+  const method = booking.payment.paymentMethod;
+  if (method === 'stripe') {
+    await stripe.refunds.create({
+      payment_intent: booking.paymentIntentId,
+      amount: Math.round(refundAmount * 100)
+    });
+  } else if (method === 'paypal') {
+    const req = new paypal.payments.CapturesRefundRequest(booking.payment.stripeChargeId);
+    req.requestBody({ amount: { value: refundAmount.toFixed(2), currency_code: 'USD' } });
+    await paypalClient.client().execute(req);
+  }
+  // Khalti refunds are manual via dashboard — just record it
+}
+
 router.post('/:bookingId/cancel', authenticate, async (req, res) => {
   try {
     const { bookingId } = req.params;
@@ -603,128 +628,189 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
 
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
-      include: { 
+      include: {
         payment: true,
         tour: true,
-        tourist: { select: { name: true } },
-        guide: { select: { name: true } }
+        tourist: { select: { id: true, name: true } },
+        guide:   { select: { id: true, name: true } }
       }
     });
 
-    if (!booking) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'Booking not found'
-      });
-    }
-
-    if (booking.touristId !== userId) {
-      return res.status(403).json({
-        status: 'error',
-        message: 'Unauthorized'
-      });
-    }
+    if (!booking) return res.status(404).json({ status: 'error', message: 'Booking not found' });
 
     if (booking.status === 'CANCELLED') {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Booking already cancelled'
+      return res.status(400).json({ status: 'error', message: 'Booking already cancelled' });
+    }
+    if (booking.status === 'COMPLETED') {
+      return res.status(400).json({ status: 'error', message: 'Cannot cancel a completed booking' });
+    }
+
+    const isTourist = booking.touristId === userId;
+    const isGuide   = booking.guideId   === userId;
+
+    if (!isTourist && !isGuide) {
+      return res.status(403).json({ status: 'error', message: 'Unauthorized' });
+    }
+
+    const totalAmount  = parseFloat(booking.totalAmount);
+    const platformFee  = parseFloat(booking.platformFee);   // 15%
+    const guideShare   = parseFloat(booking.guideEarnings); // 85%
+    const now          = new Date();
+    const startDate    = new Date(booking.startDate);
+    const hoursUntil   = (startDate - now) / (1000 * 60 * 60);
+    const hasPaid      = booking.paymentStatus === 'SUCCEEDED';
+
+    let refundAmount      = 0;
+    let fineAmount        = 0;         // amount withheld from tourist OR charged to guide
+    let guideFineAmount   = 0;         // extra fine deducted from guide future earnings
+    let paymentStatusUpd  = 'REFUNDED';
+    let refundStatusUpd   = null;
+    let cancellationMsg   = '';
+
+    // ── GUIDE CANCELS ────────────────────────────────────────────────────────
+    if (isGuide) {
+      if (hoursUntil <= 0) {
+        return res.status(400).json({ status: 'error', message: 'Tour has already started. Contact support.' });
+      }
+
+      refundAmount     = hasPaid ? totalAmount : 0;   // full refund to tourist
+      guideFineAmount  = totalAmount * 0.10;           // 10% fine on guide
+      paymentStatusUpd = hasPaid ? 'REFUNDED' : booking.paymentStatus;
+      refundStatusUpd  = hasPaid ? 'PROCESSING' : null;
+      cancellationMsg  = `Guide cancelled. ${hasPaid ? `Full refund of $${refundAmount.toFixed(2)} issued to tourist.` : ''} A 10% fine ($${guideFineAmount.toFixed(2)}) has been applied to the guide.`;
+
+      if (hasPaid) await processGatewayRefund(booking, refundAmount);
+
+      // Deduct fine from guide earnings as a negative adminRevenue entry
+      await prisma.adminRevenue.create({
+        data: {
+          bookingId: booking.id,
+          amount: -guideFineAmount,   // negative = guide penalty
+          source: 'guide_cancellation_fine'
+        }
       });
-    }
 
-    // Check cancellation policy
-    const startDate = new Date(booking.startDate);
-    const now = new Date();
-    const hoursUntilTour = (startDate - now) / (1000 * 60 * 60);
-
-    if (hoursUntilTour < 24) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Cancellation not allowed less than 24 hours before tour start'
-      });
-    }
-
-    let refundAmount = 0;
-    if (hoursUntilTour >= 48) {
-      refundAmount = parseFloat(booking.totalAmount); // Full refund
-    } else if (hoursUntilTour >= 24) {
-      refundAmount = parseFloat(booking.totalAmount) * 0.5; // 50% refund
-    }
-
-    // Process refund based on payment method
-    if (booking.payment && refundAmount > 0) {
-      if (booking.payment.paymentMethod === 'stripe') {
-        await stripe.refunds.create({
-          payment_intent: booking.paymentIntentId,
-          amount: Math.round(refundAmount * 100)
+    // ── TOURIST CANCELS ──────────────────────────────────────────────────────
+    } else {
+      if (hoursUntil <= 0) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'Tour has already started. Cancellation is no longer allowed.'
         });
-      } else if (booking.payment.paymentMethod === 'paypal') {
-        // PayPal refund
-        const request = new paypal.payments.CapturesRefundRequest(
-          booking.payment.stripeChargeId // This would be the capture ID
-        );
-        request.requestBody({
-          amount: {
-            value: refundAmount.toFixed(2),
-            currency_code: 'USD'
-          }
+      }
+
+      if (!hasPaid) {
+        // Unpaid PENDING booking — just cancel, no refund logic needed
+        refundAmount     = 0;
+        paymentStatusUpd = booking.paymentStatus;
+        cancellationMsg  = 'Booking cancelled.';
+      } else if (hoursUntil > 72) {
+        // > 72 hours → 100% refund
+        refundAmount     = totalAmount;
+        fineAmount       = 0;
+        paymentStatusUpd = 'REFUNDED';
+        refundStatusUpd  = 'PROCESSING';
+        cancellationMsg  = `Full refund of $${refundAmount.toFixed(2)} has been processed.`;
+        await processGatewayRefund(booking, refundAmount);
+
+      } else if (hoursUntil > 48) {
+        // 48–72 hours → 50% refund, 50% fine
+        refundAmount     = totalAmount * 0.5;
+        fineAmount       = totalAmount * 0.5;
+        paymentStatusUpd = 'PARTIALLY_REFUNDED';
+        refundStatusUpd  = 'PROCESSING';
+        cancellationMsg  = `50% refund ($${refundAmount.toFixed(2)}) issued. $${fineAmount.toFixed(2)} cancellation fee applies (48–72h policy).`;
+        await processGatewayRefund(booking, refundAmount);
+
+        // Distribute the fine: guide gets 85%, admin keeps 15%
+        const guideFineCut = fineAmount * 0.85;
+        const adminFineCut = fineAmount * 0.15;
+        await prisma.adminRevenue.create({
+          data: { bookingId: booking.id, amount: adminFineCut, source: 'cancellation_fine' }
         });
-        await paypalClient.client().execute(request);
+        // Credit guide's share of fine (they already earned it)
+        await prisma.booking.update({
+          where: { id: bookingId },
+          data: { guideEarnings: { increment: guideFineCut } }  // keep their fine portion
+        });
+
+      } else {
+        // < 48 hours → 0% refund
+        refundAmount     = 0;
+        fineAmount       = totalAmount;
+        paymentStatusUpd = 'PARTIALLY_REFUNDED';
+        refundStatusUpd  = null;
+        cancellationMsg  = `No refund applies (cancelled less than 48 hours before tour). $${fineAmount.toFixed(2)} cancellation fee charged.`;
+
+        // Distribute full amount as fine
+        const guideFineCut = fineAmount * 0.85;
+        const adminFineCut = fineAmount * 0.15;
+        await prisma.adminRevenue.create({
+          data: { bookingId: booking.id, amount: adminFineCut, source: 'cancellation_fine' }
+        });
+        await prisma.booking.update({
+          where: { id: bookingId },
+          data: { guideEarnings: guideFineCut }
+        });
       }
     }
 
-    // Update booking
+    // ── UPDATE BOOKING ───────────────────────────────────────────────────────
     const updatedBooking = await prisma.booking.update({
       where: { id: bookingId },
       data: {
-        status: 'CANCELLED',
-        cancellationReason: reason,
-        cancelledAt: new Date(),
+        status:             'CANCELLED',
+        cancellationReason: reason || (isGuide ? 'Cancelled by guide' : 'Cancelled by tourist'),
+        cancelledAt:        now,
         refundAmount,
-        refundStatus: refundAmount > 0 ? 'PROCESSING' : null,
-        paymentStatus: refundAmount === parseFloat(booking.totalAmount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED'
+        refundStatus:       refundStatusUpd,
+        paymentStatus:      paymentStatusUpd
       }
     });
 
-    // SEND CANCELLATION NOTIFICATIONS
+    // ── NOTIFICATIONS ────────────────────────────────────────────────────────
     try {
-      // Notify tourist
-      await createNotification(
-        booking.touristId,
-        'BOOKING_CANCELLED',
-        'Booking Cancelled',
-        `Your booking for ${booking.tour.title} has been cancelled. Refund: $${refundAmount.toFixed(2)}`,
-        `/tourist/bookings`,
-        null,
-        { bookingId, refundAmount }
-      );
-
-      // Notify guide
-      await createNotification(
-        booking.guideId,
-        'BOOKING_CANCELLED',
-        'Booking Cancelled',
-        `${booking.tourist.name} cancelled their booking for ${booking.tour.title}`,
-        `/guide/bookings`,
-        booking.touristId,
-        { bookingId }
-      );
-    } catch (notifError) {
-      console.error('Notification error:', notifError);
+      if (isTourist) {
+        await createNotification(
+          booking.touristId, 'BOOKING_CANCELLED', 'Booking Cancelled',
+          `Your booking for "${booking.tour.title}" was cancelled. ${cancellationMsg}`,
+          '/tourist/bookings', null, { bookingId, refundAmount, fineAmount }
+        );
+        await createNotification(
+          booking.guideId, 'BOOKING_CANCELLED', 'Booking Cancelled',
+          `${booking.tourist.name} cancelled their booking for "${booking.tour.title}".`,
+          '/guide/bookings', booking.touristId, { bookingId }
+        );
+      } else {
+        await createNotification(
+          booking.touristId, 'BOOKING_CANCELLED', 'Tour Cancelled by Guide',
+          `Your guide cancelled "${booking.tour.title}". ${hasPaid ? `Full refund of $${refundAmount.toFixed(2)} is being processed.` : ''}`,
+          '/tourist/bookings', booking.guideId, { bookingId, refundAmount }
+        );
+        await createNotification(
+          booking.guideId, 'BOOKING_CANCELLED', 'Booking Cancelled',
+          `You cancelled "${booking.tour.title}". A 10% fine of $${guideFineAmount.toFixed(2)} has been applied.`,
+          '/guide/bookings', null, { bookingId, guideFineAmount }
+        );
+      }
+    } catch (notifErr) {
+      console.error('Notification error:', notifErr);
     }
 
     res.json({
       status: 'success',
-      message: `Booking cancelled. Refund: $${refundAmount.toFixed(2)}`,
-      data: { booking: updatedBooking }
+      message: cancellationMsg,
+      data: {
+        booking: updatedBooking,
+        refundAmount,
+        fineAmount,
+        guideFineAmount
+      }
     });
 
   } catch (error) {
     console.error('Cancel booking error:', error);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to cancel booking'
-    });
+    res.status(500).json({ status: 'error', message: 'Failed to cancel booking' });
   }
 });
 
@@ -738,8 +824,7 @@ router.get('/my-bookings', authenticate, authorizeRoles('TOURIST'), async (req, 
           include: {
             guide: { select: { id: true, name: true, email: true, phone: true } }
           }
-        },
-        review: true,
+        }
       },
       orderBy: { createdAt: 'desc' }
     });

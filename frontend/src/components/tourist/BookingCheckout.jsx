@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import axios from '../../config/axiosConfig';
 import toast from 'react-hot-toast';
+import { DualPrice, useDualPrice, formatUSD } from '../../utils/currency';
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 
@@ -121,7 +122,7 @@ const StripePaymentForm = ({ booking, clientSecret, onSuccess }) => {
         {processing ? (
           <><div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />Processing...</>
         ) : (
-          <><CreditCard className="w-5 h-5 mr-2" />Pay ${parseFloat(booking.totalAmount).toFixed(2)}</>
+          <><CreditCard className="w-5 h-5 mr-2" />Pay {formatUSD(booking.totalAmount)}</>
         )}
       </button>
     </div>
@@ -160,7 +161,7 @@ const PayPalPaymentForm = ({ booking, onSuccess }) => {
                 orderId: data.orderID,
                 bookingReference: booking.bookingReference
               });
-              toast.success('Payment successful!');
+              toast.success('Payment successful! Your booking is confirmed.');
               onSuccess();
             } catch (error) {
               toast.error('Payment verification failed');
@@ -206,7 +207,7 @@ const KhaltiPaymentForm = ({ booking }) => {
     }
   };
 
-  const usd = parseFloat(booking.totalAmount).toFixed(2);
+  const usd = formatUSD(booking.totalAmount);
 
   return (
     <div className="space-y-6">
@@ -235,7 +236,7 @@ const KhaltiPaymentForm = ({ booking }) => {
         <p className="text-xs text-gray-500 uppercase font-semibold mb-3 tracking-wide">Amount to be charged</p>
         <div className="flex items-center justify-between">
           <div className="text-center flex-1">
-            <p className="text-2xl font-bold text-gray-900">${usd}</p>
+            <p className="text-2xl font-bold text-gray-900">{usd}</p>
             <p className="text-xs text-gray-500 mt-0.5">USD (tour price)</p>
           </div>
           <div className="text-gray-400 text-xl font-light px-3">→</div>
@@ -393,7 +394,12 @@ const BookingCheckout = () => {
   };
 
   const handlePaymentSuccess = () => {
-    navigate('/tourist/bookings', { state: { message: 'Booking confirmed successfully!' } });
+    navigate('/tourist/bookings', { 
+      state: { 
+        message: 'Booking confirmed successfully!',
+        refreshNotifications: true   // tells Header to re-fetch notifications
+      } 
+    });
   };
 
   if (loading) {
@@ -557,7 +563,7 @@ const BookingCheckout = () => {
                       </p>
                       <p className="text-sm text-orange-700">
                         {formData.numberOfPeople} person{formData.numberOfPeople > 1 ? 's' : ''}
-                        {' · '}${totalPrice.toFixed(2)} USD
+                        {' · '}<DualPrice usd={totalPrice} />
                       </p>
                     </div>
                   )}
@@ -579,7 +585,7 @@ const BookingCheckout = () => {
                           <h3 className="text-lg font-bold text-gray-900">Khalti</h3>
                           <p className="text-sm text-gray-600">Nepal's digital wallet & eBanking</p>
                           <p className="text-xs text-purple-600 font-semibold mt-1">
-                            🇳🇵 ${totalPrice.toFixed(2)} USD → NPR (Live rate applied)
+                            🇳🇵 <DualPrice usd={totalPrice} /> (Live NPR rate applied)
                           </p>
                         </div>
                       </div>
@@ -604,7 +610,7 @@ const BookingCheckout = () => {
                           <h3 className="text-lg font-bold text-gray-900">PayPal</h3>
                           <p className="text-sm text-gray-600">Pay with PayPal balance or linked cards</p>
                           <p className="text-xs text-blue-600 font-semibold mt-1">
-                            💰 ${totalPrice.toFixed(2)} USD (Instant & Secure)
+                            💰 <DualPrice usd={totalPrice} /> (Instant & Secure)
                           </p>
                         </div>
                       </div>
@@ -629,7 +635,7 @@ const BookingCheckout = () => {
                           <h3 className="text-lg font-bold text-gray-900">Credit/Debit Card</h3>
                           <p className="text-sm text-gray-600">Visa, Mastercard, or American Express</p>
                           <p className="text-xs text-indigo-600 font-semibold mt-1">
-                            💳 ${totalPrice.toFixed(2)} USD (Secure Payment)
+                            💳 <DualPrice usd={totalPrice} /> (Secure Payment)
                           </p>
                         </div>
                       </div>
@@ -704,13 +710,13 @@ const BookingCheckout = () => {
               <div className="border-t border-gray-200 pt-4 space-y-2">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">
-                    ${parseFloat(tour.price).toFixed(2)} × {formData.numberOfPeople} person(s)
+                    <DualPrice usd={tour.price} /> × {formData.numberOfPeople} person(s)
                   </span>
-                  <span className="font-semibold">${totalPrice.toFixed(2)}</span>
+                  <span className="font-semibold"><DualPrice usd={totalPrice} /></span>
                 </div>
                 <div className="flex justify-between text-lg font-bold text-gray-900 pt-2 border-t">
-                  <span>Total (USD)</span>
-                  <span className="text-orange-600">${totalPrice.toFixed(2)}</span>
+                  <span>Total</span>
+                  <span className="text-orange-600"><DualPrice usd={totalPrice} /></span>
                 </div>
 
                 <div className="bg-gray-50 rounded-lg p-3 mt-4">
