@@ -3,6 +3,7 @@ const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
 const axios = require('axios');
+const { createNotification } = require('../helpers/notificationHelper');
 
 const prisma = new PrismaClient();
 
@@ -263,6 +264,56 @@ router.post('/verify', authenticate, async (req, res) => {
         });
       }
 
+      // ── Send notifications (same as PayPal/Stripe) ─────────────────────────
+      try {
+        // Notify tourist — payment success
+        await createNotification(
+          updatedBooking.touristId,
+          'PAYMENT_SUCCESS',
+          'Payment Successful! 🎉',
+          `Your Khalti payment of Rs. ${Math.round(parseFloat(booking.totalAmount) * 135)} for "${updatedBooking.tour.title}" was successful.`,
+          `/tourist/bookings`,
+          null,
+          { bookingId: booking.id, amount: parseFloat(booking.totalAmount) }
+        );
+
+        // Notify tourist — booking confirmed
+        await createNotification(
+          updatedBooking.touristId,
+          'BOOKING_CONFIRMED',
+          'Booking Confirmed! ✅',
+          `Your booking for "${updatedBooking.tour.title}" is confirmed. Get ready for an amazing trip!`,
+          `/tourist/bookings`,
+          updatedBooking.guideId,
+          { bookingId: booking.id, tourTitle: updatedBooking.tour.title }
+        );
+
+        // Notify guide — new booking received
+        await createNotification(
+          updatedBooking.guideId,
+          'BOOKING_CONFIRMED',
+          'New Booking Received! 🧭',
+          `${updatedBooking.tourist.name} booked your tour: "${updatedBooking.tour.title}"`,
+          `/guide/bookings`,
+          updatedBooking.touristId,
+          { bookingId: booking.id, tourTitle: updatedBooking.tour.title }
+        );
+
+        // Notify guide — payment received
+        await createNotification(
+          updatedBooking.guideId,
+          'PAYMENT_SUCCESS',
+          'Payment Received! 💰',
+          `Payment of $${parseFloat(booking.guideEarnings).toFixed(2)} received for "${updatedBooking.tour.title}"`,
+          `/guide/earnings`,
+          null,
+          { bookingId: booking.id, amount: parseFloat(booking.guideEarnings) }
+        );
+      } catch (notifError) {
+        console.error('[Khalti] Notification error:', notifError);
+        // Don't fail the response if notifications fail
+      }
+
       return res.json({
         status: 'success',
         message: 'Payment verified successfully',
@@ -279,6 +330,23 @@ router.post('/verify', authenticate, async (req, res) => {
             paymentStatus: 'FAILED'
           }
         });
+      }
+
+      // Notify tourist of failure/cancellation
+      if (lookup.status !== 'Pending') {
+        try {
+          await createNotification(
+            booking.touristId,
+            'PAYMENT_FAILED',
+            'Payment Failed',
+            `Your Khalti payment for "${booking.tour.title}" was ${lookup.status === 'User canceled' ? 'cancelled' : 'not completed'}. Please try again.`,
+            `/tourist/bookings`,
+            null,
+            { bookingId: booking.id }
+          );
+        } catch (notifError) {
+          console.error('[Khalti] Failure notification error:', notifError);
+        }
       }
 
       return res.status(400).json({

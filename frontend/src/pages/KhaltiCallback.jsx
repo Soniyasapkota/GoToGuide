@@ -70,7 +70,12 @@ const KhaltiCallback = () => {
 
   const handleContinue = () => {
     if (result === 'success') {
-      navigate('/tourist/bookings', { state: { message: 'Booking confirmed successfully!' } });
+      navigate('/tourist/bookings', { 
+        state: { 
+          message: 'Booking confirmed successfully!',
+          refreshNotifications: true  // tells Header to re-fetch notifications
+        } 
+      });
     } else {
       navigate('/tours');
     }
