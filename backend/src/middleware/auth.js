@@ -42,9 +42,8 @@ const authenticate = async (req, res, next) => {
         dateOfBirth: true,
         city: true,
         country: true,
-        isProfilePublic: true,
-        createdAt: true,
-        updatedAt: true
+        isSuspended: true,
+        suspendReason: true,
       }
     });
 
@@ -52,6 +51,15 @@ const authenticate = async (req, res, next) => {
       return res.status(401).json({
         status: 'error',
         message: 'User not found. Authorization denied.'
+      });
+    }
+
+    // Check if user is suspended
+    if (user.isSuspended) {
+      return res.status(403).json({
+        status: 'error',
+        message: `Your account has been suspended. ${user.suspendReason ? `Reason: ${user.suspendReason}` : 'Please contact support.'}`,
+        isSuspended: true
       });
     }
 

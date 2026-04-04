@@ -8,7 +8,10 @@ const {
   login,
   logout,
   getMe,
-  refreshAccessToken
+  refreshAccessToken,
+  forgotPassword,
+  resetPassword,
+  deleteAccount
 } = require('../controllers/authController');
 
 const {
@@ -27,9 +30,12 @@ router.post('/login', loginValidation, login);
 router.get('/verify-email/:token', verifyEmail);
 router.post('/resend-verification', resendVerification);
 router.post('/refresh-token', refreshAccessToken);
+router.post('/forgot-password', forgotPassword);
+router.post('/reset-password/:token', resetPassword);
 
 // Protected routes
 router.post('/logout', authenticate, logout);
 router.get('/me', authenticateWithoutVerification, getMe);
+router.delete('/delete-account', authenticate, deleteAccount);
 
 module.exports = router;

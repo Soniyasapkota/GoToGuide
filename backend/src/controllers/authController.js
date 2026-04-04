@@ -436,6 +436,162 @@ const refreshAccessToken = async (req, res) => {
   }
 };
 
+// @desc    Forgot password — send reset email
+// @route   POST /api/auth/forgot-password
+// @access  Public
+const crypto = require('crypto');
+
+const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ status: 'error', message: 'Email is required' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+
+    // Always respond success to prevent email enumeration
+    if (!user) {
+      return res.json({ status: 'success', message: 'If an account with that email exists, a reset link has been sent.' });
+    }
+
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordResetToken: resetToken,
+        passwordResetExpires: resetTokenExpiry
+      }
+    });
+
+    // Send reset email
+    const { sendPasswordResetEmail } = require('../utils/emailUtils');
+    await sendPasswordResetEmail(user.email, user.name, resetToken);
+
+    res.json({ status: 'success', message: 'If an account with that email exists, a reset link has been sent.' });
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    res.status(500).json({ status: 'error', message: 'Error processing request', error: error.message });
+  }
+};
+
+// @desc    Reset password using token
+// @route   POST /api/auth/reset-password/:token
+// @access  Public
+const resetPassword = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const { password } = req.body;
+
+    if (!password || password.length < 6) {
+      return res.status(400).json({ status: 'error', message: 'Password must be at least 6 characters' });
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        passwordResetToken: token,
+        passwordResetExpires: { gt: new Date() }
+      }
+    });
+
+    if (!user) {
+      return res.status(400).json({ status: 'error', message: 'Invalid or expired reset token' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: hashedPassword,
+        passwordResetToken: null,
+        passwordResetExpires: null
+      }
+    });
+
+    res.json({ status: 'success', message: 'Password reset successfully. You can now log in.' });
+  } catch (error) {
+    console.error('Reset password error:', error);
+    res.status(500).json({ status: 'error', message: 'Error resetting password', error: error.message });
+  }
+};
+
+// @desc    Delete own account
+// @route   DELETE /api/auth/delete-account
+// @access  Private
+const deleteAccount = async (req, res) => {
+  try {
+    const { password } = req.body;
+    const userId = req.user.id;
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(404).json({ status: 'error', message: 'User not found' });
+
+    // Verify password before deletion
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      return res.status(401).json({ status: 'error', message: 'Incorrect password' });
+    }
+
+    // For tourists: block if they have ongoing (PENDING/CONFIRMED) bookings
+    if (user.role === 'TOURIST') {
+      const ongoingBookings = await prisma.booking.count({
+        where: {
+          touristId: userId,
+          status: { in: ['PENDING', 'CONFIRMED'] }
+        }
+      });
+      if (ongoingBookings > 0) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'Cannot delete account while you have ongoing tour bookings. Please complete or cancel them first.'
+        });
+      }
+    }
+
+    // For guides: block if they have ongoing bookings for their tours
+    if (user.role === 'GUIDE') {
+      const ongoingGuideBookings = await prisma.booking.count({
+        where: {
+          guideId: userId,
+          status: { in: ['PENDING', 'CONFIRMED'] }
+        }
+      });
+      if (ongoingGuideBookings > 0) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'Cannot delete account while you have ongoing tour bookings. Please complete or cancel all active bookings first.'
+        });
+      }
+    }
+
+    // Soft-delete: anonymise and deactivate instead of hard-deleting
+    // to preserve booking/review history integrity
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        email: `deleted_${userId}@deleted.invalid`,
+        name: 'Deleted User',
+        password: 'DELETED',
+        phone: null,
+        profileImage: null,
+        bio: null,
+        isEmailVerified: false,
+        isGuideVerified: false,
+        guideVerificationStatus: null
+      }
+    });
+
+    res.json({ status: 'success', message: 'Account deleted successfully.' });
+  } catch (error) {
+    console.error('Delete account error:', error);
+    res.status(500).json({ status: 'error', message: 'Error deleting account', error: error.message });
+  }
+};
+
 module.exports = {
   register,
   verifyEmail,
@@ -443,5 +599,8 @@ module.exports = {
   login,
   logout,
   getMe,
-  refreshAccessToken
+  refreshAccessToken,
+  forgotPassword,
+  resetPassword,
+  deleteAccount
 };
