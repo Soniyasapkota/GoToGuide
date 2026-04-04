@@ -75,6 +75,10 @@ model User {
   budgetParticipations BudgetParticipant[]  @relation("BudgetParticipants")  
   budgetContributions  BudgetContribution[] @relation("BudgetContributions") 
 
+  isSuspended  Boolean   @default(false)
+  suspendedAt  DateTime?
+  suspendReason String?
+
   notifications       Notification[]   @relation("UserNotifications")
   sentNotifications   Notification[]   @relation("NotificationActor")
 
@@ -209,9 +213,9 @@ model Withdrawal {
   status          WithdrawalStatus @default(PENDING)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
-  accountName     String
-  accountNumber   String
-  bankName        String
+  accountName     String?
+  accountNumber   String?
+  bankName        String?
   rejectionReason String?
   reviewedAt      DateTime?
   reviewedBy      String?
@@ -219,6 +223,10 @@ model Withdrawal {
   transactionRef  String?
   transferredAt   DateTime?
   guide           User             @relation("GuideWithdrawals", fields: [guideId], references: [id], onDelete: Cascade)
+  withdrawalMethod String  @default("bank")  
+  paypalEmail      String?
+  khaltiId         String?
+  paypalPayoutId   String?
 
   @@index([guideId])
   @@index([status])
