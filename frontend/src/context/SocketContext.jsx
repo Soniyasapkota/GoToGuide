@@ -14,6 +14,19 @@ export const useSocket = () => {
   return context;
 };
 
+// FIX: Use env variable or derive from window.location instead of hardcoded localhost:4000
+const getSocketURL = () => {
+  if (import.meta.env.VITE_SOCKET_URL) {
+    return import.meta.env.VITE_SOCKET_URL;
+  }
+  // In dev, Vite runs on 5173 but backend is on 4000 — keep 4000 only for local dev
+  // In production, use same origin
+  if (import.meta.env.DEV) {
+    return 'http://localhost:4000';
+  }
+  return window.location.origin;
+};
+
 export const SocketProvider = ({ children }) => {
   const { user } = useAuth();
   const socketRef = useRef(null);
@@ -32,11 +45,17 @@ export const SocketProvider = ({ children }) => {
   useEffect(() => {
     if (!user) return;
 
-    const socket = io('http://localhost:4000', {
-      transports: ['websocket'],
+    // FIX: disconnect any stale socket before creating a new one
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+    }
+
+    const socket = io(getSocketURL(), {
+      transports: ['websocket', 'polling'], // FIX: add polling as fallback
       reconnection: true,
       reconnectionAttempts: 5,
-      reconnectionDelay: 1000
+      reconnectionDelay: 1000,
+      timeout: 10000,
     });
 
     socketRef.current = socket;
@@ -53,6 +72,11 @@ export const SocketProvider = ({ children }) => {
 
     socket.on('disconnect', () => {
       console.log('Socket disconnected');
+      setIsConnected(false);
+    });
+
+    socket.on('connect_error', (err) => {
+      console.error('Socket connection error:', err.message);
       setIsConnected(false);
     });
 
@@ -112,6 +136,11 @@ export const SocketProvider = ({ children }) => {
        LOCATION
     ============================= */
 
+    socket.on('location:receive', (location) => {
+      // FIX: handle both one-time shares and live updates
+      setLiveLocation(location);
+    });
+
     socket.on('location:updated', (location) => {
       if (location.userId !== user.id) {
         setLiveLocation(location);
@@ -134,8 +163,10 @@ export const SocketProvider = ({ children }) => {
   ============================= */
 
   const emit = (event, data) => {
-    if (socketRef.current && isConnected) {
+    if (socketRef.current?.connected) {
       socketRef.current.emit(event, data);
+    } else {
+      console.warn(`Socket not connected, could not emit: ${event}`);
     }
   };
 
@@ -151,6 +182,10 @@ export const SocketProvider = ({ children }) => {
 
   const markAsRead = (senderId, conversationId) =>
     emit('messages:read', { senderId, conversationId });
+
+  // FIX: shareLocation was used in RealTimeMessagesPage but never defined here
+  const shareLocation = (receiverId, location) =>
+    emit('location:share', { receiverId, location });
 
   // Group chat
   const joinGroup = (groupId) =>
@@ -199,11 +234,17 @@ export const SocketProvider = ({ children }) => {
         typingUser,
         groupTyping,
         liveLocation,
+        setLiveLocation,
         readReceipt,
+        newMessageRequest,
+        setNewMessageRequest,
+        requestAccepted,
+        requestRejected,
         sendMessage,
         startTyping,
         stopTyping,
         markAsRead,
+        shareLocation,          // FIX: now exported
         joinGroup,
         leaveGroup,
         sendGroupMessage,
@@ -214,7 +255,7 @@ export const SocketProvider = ({ children }) => {
         rejectMessageRequest,
         startLiveTracking,
         updateLiveLocation,
-        stopLiveTracking
+        stopLiveTracking,
       }}
     >
       {children}

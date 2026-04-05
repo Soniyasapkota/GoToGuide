@@ -17,25 +17,25 @@ const { createNotification } = require('../helpers/notificationHelper');
 router.post('/', authenticate, async (req, res) => {
   try {
     const { receiverId, content } = req.body;
-
+ 
     if (!receiverId || !content) {
       return res.status(400).json({
         status: 'error',
         message: 'Receiver and message content are required'
       });
     }
-
+ 
     const receiver = await prisma.user.findUnique({
       where: { id: receiverId }
     });
-
+ 
     if (!receiver) {
       return res.status(404).json({
         status: 'error',
         message: 'Receiver not found'
       });
     }
-
+ 
     const message = await prisma.message.create({
       data: {
         senderId: req.user.id,
@@ -52,7 +52,23 @@ router.post('/', authenticate, async (req, res) => {
         }
       }
     });
-
+ 
+    // ✅ CREATE NOTIFICATION
+    try {
+      await createNotification(
+        receiverId,
+        'NEW_MESSAGE',
+        'New Message',
+        `${req.user.name} sent you a message`,
+        `/messages/${req.user.id}`,
+        req.user.id,
+        { messageId: message.id }
+      );
+    } catch (notifError) {
+      console.error('Notification error:', notifError);
+      // Don't fail the message send if notification fails
+    }
+ 
     res.status(201).json({
       status: 'success',
       message: 'Message sent successfully',
@@ -63,6 +79,7 @@ router.post('/', authenticate, async (req, res) => {
     res.status(500).json({ status: 'error', message: 'Error sending message', error: error.message });
   }
 });
+ 
 
 // @desc    Share location with guide
 // @route   POST /api/messages/share-location
