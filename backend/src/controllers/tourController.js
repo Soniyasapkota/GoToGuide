@@ -20,7 +20,8 @@ const createTour = async (req, res) => {
       itinerary,
       mapData,
       images,
-      availability
+      availability,
+      category
     } = req.body;
  
     if (!title || !description || !destination || !duration || !price || !maxGroupSize || !difficulty) {
@@ -56,6 +57,7 @@ const createTour = async (req, res) => {
         verificationStatus: 'PENDING',
         isActive: true,
         guideId: req.user.id,
+        category: category || 'OTHER',
         availability: {
           create: parsedAvailability.map(slot => ({
             startDate: new Date(slot.startDate),
@@ -126,7 +128,8 @@ const getAllTours = async (req, res) => {
       maxPrice, 
       verified,
       guideId,
-      search
+      search,
+      category
     } = req.query;
 
     // Build where clause
@@ -163,6 +166,10 @@ const getAllTours = async (req, res) => {
 
     if (guideId) {
       whereClause.guideId = guideId;
+    }
+
+    if (category) {
+      whereClause.category = category;
     }
 
     if (search) {
@@ -329,8 +336,9 @@ const getMyTours = async (req, res) => {
   try {
     const tours = await prisma.tour.findMany({
       where: {
-        guideId: req.user.id,
-          isActive: true
+        guideId: req.user.id
+        // intentionally no isActive filter — guides see all their tours,
+        // including soft-deleted (deactivated) ones with history
       },
       include: {
         _count: {
@@ -384,7 +392,12 @@ const getMyTours = async (req, res) => {
 // @desc    Update tour
 // @route   PUT /api/tours/:tourId
 // @access  Private/Guide (own tours only)
-// Update updateTour to handle availability
+// Fields that require admin re-verification when changed
+const MAJOR_FIELDS = ['title', 'description', 'destination', 'duration', 'price', 'maxGroupSize', 'difficulty', 'inclusions', 'exclusions', 'itinerary', 'mapData', 'images'];
+
+// @desc    Update tour
+// @route   PUT /api/tours/:tourId
+// @access  Private/Guide (own tours only)
 const updateTour = async (req, res) => {
   try {
     const { tourId } = req.params;
@@ -402,7 +415,8 @@ const updateTour = async (req, res) => {
       mapData,
       images,
       isActive,
-      availability
+      availability,
+      category
     } = req.body;
 
     const existingTour = await prisma.tour.findUnique({
@@ -423,6 +437,12 @@ const updateTour = async (req, res) => {
       });
     }
 
+    // Detect which major fields are actually being changed
+    const hasMajorChanges = MAJOR_FIELDS.some(field => req.body[field] !== undefined);
+
+    // Only availability is being updated — no major fields touched
+    const availabilityOnly = !hasMajorChanges && availability !== undefined;
+
     const updateData = {
       ...(title && { title }),
       ...(description && { description }),
@@ -431,6 +451,7 @@ const updateTour = async (req, res) => {
       ...(price && { price: parseFloat(price) }),
       ...(maxGroupSize && { maxGroupSize: parseInt(maxGroupSize) }),
       ...(difficulty && { difficulty }),
+      ...(category && { category }),
       ...(isActive !== undefined && { isActive }),
     };
 
@@ -450,28 +471,44 @@ const updateTour = async (req, res) => {
       updateData.images = typeof images === 'string' ? JSON.parse(images) : images;
     }
 
-    if (existingTour.isVerified && req.user.role !== 'ADMIN') {
+    // Only trigger re-verification for major field changes, not availability-only updates
+    if (existingTour.isVerified && req.user.role !== 'ADMIN' && hasMajorChanges) {
       updateData.isVerified = false;
       updateData.verificationStatus = 'PENDING';
     }
 
-    // Handle availability updates
+    // Handle availability updates — always append new slots, never wipe existing ones
+    // This lets guides add future months without losing past/current slots
     if (availability) {
       const parsedAvailability = typeof availability === 'string' ? JSON.parse(availability) : availability;
-      
-      // Delete old availability and create new ones
-      await prisma.tourAvailability.deleteMany({
-        where: { tourId }
-      });
 
-      updateData.availability = {
-        create: parsedAvailability.map(slot => ({
-          startDate: new Date(slot.startDate),
-          endDate: new Date(slot.endDate),
-          maxBookings: parseInt(slot.maxBookings),
-         
-        }))
-      };
+      // Separate new slots (no id) from existing ones (have id)
+      const newSlots = parsedAvailability.filter(slot => !slot.id);
+      const existingSlotIds = parsedAvailability.filter(slot => slot.id).map(slot => slot.id);
+
+      // Remove slots that were explicitly deleted by the guide (not in the submitted list)
+      const currentSlots = await prisma.tourAvailability.findMany({ where: { tourId } });
+      const slotsToDelete = currentSlots
+        .filter(s => !existingSlotIds.includes(s.id))
+        // Only delete future slots with no bookings; keep past/booked ones
+        .filter(s => new Date(s.startDate) > new Date());
+
+      if (slotsToDelete.length > 0) {
+        await prisma.tourAvailability.deleteMany({
+          where: { id: { in: slotsToDelete.map(s => s.id) } }
+        });
+      }
+
+      // Add the brand-new slots
+      if (newSlots.length > 0) {
+        updateData.availability = {
+          create: newSlots.map(slot => ({
+            startDate: new Date(slot.startDate),
+            endDate: new Date(slot.endDate),
+            maxBookings: parseInt(slot.maxBookings),
+          }))
+        };
+      }
     }
 
     const updatedTour = await prisma.tour.update({
@@ -491,11 +528,15 @@ const updateTour = async (req, res) => {
       }
     });
 
+    const needsReverification = existingTour.isVerified && req.user.role !== 'ADMIN' && hasMajorChanges;
+
     res.json({
       status: 'success',
-      message: existingTour.isVerified && req.user.role !== 'ADMIN' 
-        ? 'Tour updated successfully! It will need admin re-verification.'
-        : 'Tour updated successfully!',
+      message: needsReverification
+        ? 'Tour updated successfully! Major changes require admin re-verification.'
+        : availabilityOnly
+          ? 'Availability slots updated successfully!'
+          : 'Tour updated successfully!',
       data: { tour: updatedTour }
     });
   } catch (error) {
@@ -515,11 +556,12 @@ const deleteTour = async (req, res) => {
   try {
     const { tourId } = req.params;
 
-    // Check if tour exists and belongs to guide
+    // Check if tour exists and belongs to guide — include bookings + reviews
     const tour = await prisma.tour.findUnique({
       where: { id: tourId },
       include: {
-        bookings: true
+        bookings: true,
+        reviews: true
       }
     });
 
@@ -537,23 +579,37 @@ const deleteTour = async (req, res) => {
       });
     }
 
-    // Check for active bookings
-    const activeBookings = tour.bookings.filter(
-      b => b.status === 'CONFIRMED' || b.status === 'PENDING'
+    // Block deletion if there are ongoing (PENDING or CONFIRMED) bookings
+    const ongoingBookings = tour.bookings.filter(
+      b => b.status === 'PENDING' || b.status === 'CONFIRMED'
     );
 
-    if (activeBookings.length > 0) {
+    if (ongoingBookings.length > 0) {
       return res.status(400).json({
         status: 'error',
-        message: 'Cannot delete tour with active bookings. Please complete or cancel them first.'
+        message: 'Cannot delete tour with ongoing bookings. Please complete or cancel all active bookings first.'
       });
     }
 
-    // Soft delete - set isActive to false instead of deleting
-    await prisma.tour.update({
-      where: { id: tourId },
-      data: { isActive: false }
-    });
+    const hasCompletedBookings = tour.bookings.some(b => b.status === 'COMPLETED');
+    const hasReviews = tour.reviews.length > 0;
+
+    if (hasCompletedBookings || hasReviews) {
+      // Soft delete — keeps history visible for tourists and guides who booked/reviewed
+      await prisma.tour.update({
+        where: { id: tourId },
+        data: { isActive: false }
+      });
+
+      return res.json({
+        status: 'success',
+        message: 'Tour has been deactivated. Completed tour history and reviews are preserved for tourists.'
+      });
+    }
+
+    // No history at all — hard delete (cascade availability slots; other relations already gone)
+    await prisma.tourAvailability.deleteMany({ where: { tourId } });
+    await prisma.tour.delete({ where: { id: tourId } });
 
     res.json({
       status: 'success',

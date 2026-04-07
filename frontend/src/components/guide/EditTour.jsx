@@ -34,7 +34,7 @@ const EditTour = () => {
     price: '',
     maxGroupSize: '',
     difficulty: 'Easy',
-    inclusions: [''],
+    category: 'OTHER',
     exclusions: [''],
     itinerary: [{ day: 1, title: '', description: '', activities: [''] }],
     images: [],
@@ -73,6 +73,7 @@ const EditTour = () => {
         price: tour.price,
         maxGroupSize: tour.maxGroupSize,
         difficulty: tour.difficulty,
+        category: tour.category || 'OTHER',
         inclusions: tour.inclusions?.length > 0 ? tour.inclusions : [''],
         exclusions: tour.exclusions?.length > 0 ? tour.exclusions : [''],
         itinerary: tour.itinerary?.length > 0 
@@ -468,6 +469,32 @@ const EditTour = () => {
                       <option value="Moderate">Moderate</option>
                       <option value="Challenging">Challenging</option>
                       <option value="Difficult">Difficult</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Tour Category *
+                    </label>
+                    <select
+                      name="category"
+                      value={tourData.category}
+                      onChange={handleInputChange}
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                      required
+                    >
+                      <option value="HIKING">🥾 Hiking</option>
+                      <option value="TREKKING">⛺ Trekking</option>
+                      <option value="HISTORICAL">🏛️ Historical</option>
+                      <option value="CITY_TOUR">🏙️ City Tour</option>
+                      <option value="CULTURAL">🎭 Cultural</option>
+                      <option value="WILDLIFE">🦁 Wildlife</option>
+                      <option value="ADVENTURE">🧗 Adventure</option>
+                      <option value="WATER_SPORTS">🚣 Water Sports</option>
+                      <option value="SPIRITUAL">🕌 Spiritual</option>
+                      <option value="FOOD_TOUR">🍜 Food Tour</option>
+                      <option value="PHOTOGRAPHY">📷 Photography</option>
+                      <option value="OTHER">✨ Other</option>
                     </select>
                   </div>
                 </div>
