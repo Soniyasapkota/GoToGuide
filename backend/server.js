@@ -7,6 +7,8 @@ const { initializeSocket } = require('./src/config/socket');
 
 const { connectDB } = require('./src/config/database');
 const { verifyEmailConfig } = require('./src/utils/emailUtils');
+const { scheduleBookingStatusUpdates } = require('./src/bookingStatusUpdater');
+
 
 const app = express();
 const server = http.createServer(app);
@@ -49,8 +51,10 @@ app.use('/api/trip-planner', require('./src/routes/tripPlannerRoutes'));
 
 
 
-app.use('/api/social', require('./src/routes/socialRoutes'));           // NEW
-app.use('/api/budgets', require('./src/routes/budgetRoutes'));          // NEW
+app.use('/api/budgets', require('./src/routes/budgetRoutes'));   
+app.use('/api/khalti', require('./src/routes/khaltiRoutes'));       // NEW
+app.use('/api/notifications', require('./src/routes/notificationRoutes'));
+app.use('/api/reviews', require('./src/routes/reviewRoutes'));
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -76,6 +80,7 @@ const PORT = process.env.PORT || 4000;
 const startServer = async () => {
   try {
     await connectDB();
+    scheduleBookingStatusUpdates();  
     server.listen(PORT, () => {
       console.log(`🚀 Server running on http://localhost:${PORT}`);
       console.log(`🔌 Socket.io initialized`);

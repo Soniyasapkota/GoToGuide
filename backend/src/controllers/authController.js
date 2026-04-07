@@ -9,8 +9,12 @@ const {
   generateVerificationToken,
   generateTokenExpiry,
   sendVerificationEmail,
-  sendGuideVerificationNotification
+  sendGuideVerificationNotification,
+  sendAccountLockedEmail
 } = require('../utils/emailUtils');
+
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MINUTES = 30;
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
@@ -240,29 +244,73 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // Check if user exists
-    const user = await prisma.user.findUnique({
-      where: { email }
-    });
+    const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user) {
-      return res.status(401).json({
+      return res.status(401).json({ status: 'error', message: 'Invalid email or password' });
+    }
+
+    // ── Check if account is suspended ────────────────────────────────────────
+    if (user.isSuspended) {
+      return res.status(403).json({
         status: 'error',
-        message: 'Invalid email or password'
+        message: `Your account has been suspended. ${user.suspendReason ? `Reason: ${user.suspendReason}` : ''} Please contact support at support@gotoguide.com.`,
+        isSuspended: true,
+        suspendReason: user.suspendReason
       });
     }
 
-    // Verify password
+    // ── Check if account is locked ────────────────────────────────────────────
+    if (user.lockedUntil && new Date() < new Date(user.lockedUntil)) {
+      const minutesLeft = Math.ceil((new Date(user.lockedUntil) - new Date()) / 60000);
+      return res.status(429).json({
+        status: 'error',
+        message: `Account temporarily locked due to too many failed attempts. Try again in ${minutesLeft} minute${minutesLeft !== 1 ? 's' : ''}.`,
+        isLocked: true,
+        lockedUntil: user.lockedUntil,
+        minutesLeft
+      });
+    }
+
+    // ── Verify password ───────────────────────────────────────────────────────
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
+      const newAttempts = (user.loginAttempts || 0) + 1;
+      const shouldLock = newAttempts >= MAX_LOGIN_ATTEMPTS;
+      const lockedUntil = shouldLock ? new Date(Date.now() + LOCKOUT_DURATION_MINUTES * 60 * 1000) : null;
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { loginAttempts: newAttempts, lockedUntil }
+      });
+
+      if (shouldLock) {
+        try { await sendAccountLockedEmail(user.email, user.name, LOCKOUT_DURATION_MINUTES); } catch (e) { console.error('Lock email error:', e); }
+        return res.status(429).json({
+          status: 'error',
+          message: `Too many failed attempts. Your account has been locked for ${LOCKOUT_DURATION_MINUTES} minutes. A notification has been sent to ${user.email}.`,
+          isLocked: true,
+          lockedUntil,
+          minutesLeft: LOCKOUT_DURATION_MINUTES
+        });
+      }
+
+      const attemptsLeft = MAX_LOGIN_ATTEMPTS - newAttempts;
       return res.status(401).json({
         status: 'error',
-        message: 'Invalid email or password'
+        message: `Invalid email or password. ${attemptsLeft} attempt${attemptsLeft !== 1 ? 's' : ''} remaining before account is locked.`,
+        attemptsLeft
       });
     }
 
-    // Check email verification
+    // ── Reset failed attempts on success ─────────────────────────────────────
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { loginAttempts: 0, lockedUntil: null }
+    });
+
+    // ── Check email verification ──────────────────────────────────────────────
     if (!user.isEmailVerified) {
       return res.status(403).json({
         status: 'error',
@@ -271,52 +319,29 @@ const login = async (req, res) => {
       });
     }
 
-    // Generate tokens
-    const accessToken = generateAccessToken(user.id, user.role);
+    const accessToken  = generateAccessToken(user.id, user.role);
     const refreshToken = generateRefreshToken(user.id);
+    const { password: _, emailVerificationToken, emailVerificationExpires, loginAttempts, lockedUntil: _l, ...userWithoutSensitiveData } = user;
 
-    // Remove password from response
-    const { password: _, emailVerificationToken, emailVerificationExpires, ...userWithoutSensitiveData } = user;
-
-    // For guides, check verification status but allow login
     if (user.role === 'GUIDE' && !user.isGuideVerified) {
       const statusMessage = user.guideVerificationStatus === 'PENDING'
-        ? 'Your guide account is pending admin approval. Please submit your documents if you haven\'t already.'
+        ? "Your guide account is pending admin approval."
         : user.guideVerificationStatus === 'REJECTED'
-        ? 'Your guide account application was rejected. Please contact support or resubmit your documents.'
-        : 'Your guide account requires admin verification. Please submit your documents.';
-
-      // Return success with tokens but flag that verification is needed
+        ? "Your guide account application was rejected. Please contact support or resubmit your documents."
+        : "Your guide account requires admin verification.";
       return res.status(200).json({
-        status: 'success',
-        message: statusMessage,
-        data: {
-          user: userWithoutSensitiveData,
-          accessToken,
-          refreshToken,
-          requiresGuideVerification: true,
-          guideVerificationStatus: user.guideVerificationStatus
-        }
+        status: 'success', message: statusMessage,
+        data: { user: userWithoutSensitiveData, accessToken, refreshToken, requiresGuideVerification: true, guideVerificationStatus: user.guideVerificationStatus }
       });
     }
 
-    // Normal successful login
     res.json({
-      status: 'success',
-      message: 'Login successful',
-      data: {
-        user: userWithoutSensitiveData,
-        accessToken,
-        refreshToken
-      }
+      status: 'success', message: 'Login successful',
+      data: { user: userWithoutSensitiveData, accessToken, refreshToken }
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({
-      status: 'error',
-      message: 'Error logging in',
-      error: error.message
-    });
+    res.status(500).json({ status: 'error', message: 'Error logging in', error: error.message });
   }
 };
 
