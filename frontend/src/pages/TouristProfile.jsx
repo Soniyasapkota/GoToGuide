@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   MapPin, LogOut, Camera, User, Mail, Phone, Calendar, Shield, Edit2, Lock,
-  X, Check, Globe, Heart, DollarSign, Sparkles, Award, Map as MapIcon
+  X, Check, Globe, Heart, DollarSign, Sparkles, Award, Map as MapIcon, Trash2, AlertTriangle
 } from 'lucide-react';
 import axios from '../config/axiosConfig';
 import Layout from '../components/layout/Layout';
@@ -16,6 +16,9 @@ const TouristProfile = () => {
   const [loading, setLoading] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [changePasswordMode, setChangePasswordMode] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteLoading, setDeleteLoading] = useState(false);
   
   // Basic Profile Data
   const [profileData, setProfileData] = useState({
@@ -207,6 +210,24 @@ const TouristProfile = () => {
       toast.error(error.response?.data?.message || 'Failed to change password');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!deletePassword) {
+      toast.error('Please enter your password to confirm deletion.');
+      return;
+    }
+    setDeleteLoading(true);
+    try {
+      await axios.delete('/api/auth/delete-account', { data: { password: deletePassword } });
+      toast.success('Account deleted successfully.');
+      logout();
+      navigate('/');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to delete account.');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -937,7 +958,11 @@ const TouristProfile = () => {
                         <p className="text-sm text-red-800 mb-4">
                           Once you delete your account, there is no going back. Please be certain.
                         </p>
-                        <button className="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-semibold transition-colors">
+                        <button
+                          onClick={() => setShowDeleteModal(true)}
+                          className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-semibold transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
                           Delete Account
                         </button>
                       </div>
@@ -949,6 +974,61 @@ const TouristProfile = () => {
           </div>
         </div>
       </div>
+
+      {/* Delete Account Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-6 h-6 text-red-600" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">Delete Account</h3>
+                <p className="text-sm text-gray-500">This action cannot be undone</p>
+              </div>
+            </div>
+
+            <p className="text-gray-700 text-sm mb-4">
+              All your data will be permanently removed. You won't be able to recover your profile, bookings history, or reviews.
+              <strong className="block mt-1 text-red-700">Note: You cannot delete your account while you have an ongoing tour.</strong>
+            </p>
+
+            <div className="mb-5">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Enter your password to confirm
+              </label>
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Your current password"
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => { setShowDeleteModal(false); setDeletePassword(''); }}
+                className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 py-3 rounded-lg font-semibold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteAccount}
+                disabled={deleteLoading}
+                className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white py-3 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
+              >
+                {deleteLoading ? (
+                  <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Deleting...</>
+                ) : (
+                  <><Trash2 className="w-4 h-4" /> Delete My Account</>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 };
