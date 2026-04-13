@@ -2,17 +2,15 @@ const express = require('express');
 const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const paypal = require('@paypal/checkout-server-sdk');
 const paypalClient = require('../config/paypalConfig');
 
-// ✅ ADD NOTIFICATION HELPER
 const { createNotification } = require('../helpers/notificationHelper');
 
 const prisma = new PrismaClient();
 const PLATFORM_FEE_PERCENTAGE = 15;
 
-// Create Booking (Supports both PayPal and Stripe)
+// Create Booking (Supports PayPal and Khalti)
 router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
   try {
     const { tourId, availabilityId, numberOfPeople, startDate, specialRequests, paymentMethod } = req.body;
@@ -26,10 +24,18 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
       });
     }
 
-    if (!['paypal', 'stripe'].includes(paymentMethod)) {
+    const parsedPeople = parseInt(numberOfPeople);
+    if (!parsedPeople || parsedPeople < 1 || parsedPeople > 100) {
       return res.status(400).json({
         status: 'error',
-        message: 'Invalid payment method. Choose "paypal" or "stripe"'
+        message: 'Number of people must be between 1 and 100'
+      });
+    }
+
+    if (!['paypal', 'khalti'].includes(paymentMethod)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid payment method. Choose "paypal" or "khalti"'
       });
     }
 
@@ -43,6 +49,14 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
       return res.status(404).json({
         status: 'error',
         message: 'Tour not found or not available'
+      });
+    }
+
+    // Prevent booking your own tour
+    if (tour.guideId === req.user.id) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'You cannot book your own tour'
       });
     }
 
@@ -82,20 +96,21 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
       });
     }
 
-    // Check availability
+    // Check availability — only CONFIRMED bookings consume spots.
+    // PENDING bookings do not block spots; they are cleaned up if abandoned.
     const confirmedBookings = availability.bookings.filter(
-      b => b.status !== 'CANCELLED'
+      b => b.status === 'CONFIRMED'
     );
     const totalBooked = confirmedBookings.reduce((sum, b) => sum + b.numberOfPeople, 0);
-    
-    if (totalBooked + numberOfPeople > availability.maxBookings) {
+
+    if (totalBooked + parsedPeople > availability.maxBookings) {
       return res.status(400).json({
         status: 'error',
         message: `Only ${availability.maxBookings - totalBooked} spots available`
       });
     }
 
-    if (numberOfPeople > tour.maxGroupSize) {
+    if (parsedPeople > tour.maxGroupSize) {
       return res.status(400).json({
         status: 'error',
         message: `Maximum group size is ${tour.maxGroupSize}`
@@ -104,11 +119,11 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
 
     // Calculate pricing
     const pricePerPerson = parseFloat(tour.price);
-    const totalAmount = pricePerPerson * numberOfPeople;
+    const totalAmount = pricePerPerson * parsedPeople;
     const platformFee = totalAmount * (PLATFORM_FEE_PERCENTAGE / 100);
     const guideEarnings = totalAmount - platformFee;
 
-    // Create booking first
+    // Create booking
     const booking = await prisma.booking.create({
       data: {
         tourId,
@@ -117,7 +132,7 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
         availabilityId,
         startDate: availability.startDate,
         endDate: availability.endDate,
-        numberOfPeople,
+        numberOfPeople: parsedPeople,
         pricePerPerson,
         totalAmount,
         platformFee,
@@ -133,39 +148,9 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
       }
     });
 
-    // Prepare payment data based on method
-    let paymentData = {};
-
-    if (paymentMethod === 'stripe') {
-      // Create Stripe Payment Intent
-      const paymentIntent = await stripe.paymentIntents.create({
-        amount: Math.round(totalAmount * 100), // Convert to cents
-        currency: 'usd',
-        metadata: {
-          bookingId: booking.id,
-          tourId,
-          touristId,
-          guideId: tour.guideId,
-          numberOfPeople: numberOfPeople.toString()
-        }
-      });
-
-      await prisma.booking.update({
-        where: { id: booking.id },
-        data: { paymentIntentId: paymentIntent.id }
-      });
-
-      paymentData = {
-        method: 'stripe',
-        clientSecret: paymentIntent.client_secret
-      };
-
-    } else if (paymentMethod === 'paypal') {
-      // Don't create PayPal order here - it will be created by the frontend
-      paymentData = {
-        method: 'paypal'
-      };
-    }
+    // For PayPal — order will be created by the frontend
+    // For Khalti — initiation handled by /api/khalti/initiate
+    const paymentData = { method: paymentMethod };
 
     res.json({
       status: 'success',
@@ -184,10 +169,11 @@ router.post('/create', authenticate, authorizeRoles('TOURIST'), async (req, res)
   }
 });
 
-router.post('/create-paypal-order', authenticate, async (req, res) => {
+// Create PayPal Order
+router.post('/create-paypal-order', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
   try {
     const { bookingId } = req.body;
-    
+
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: { tour: true }
@@ -209,7 +195,7 @@ router.post('/create-paypal-order', authenticate, async (req, res) => {
 
     // Create PayPal Order
     const request = new paypal.orders.OrdersCreateRequest();
-    request.prefer("return=representation");
+    request.prefer('return=representation');
     request.requestBody({
       intent: 'CAPTURE',
       purchase_units: [{
@@ -223,9 +209,6 @@ router.post('/create-paypal-order', authenticate, async (req, res) => {
     });
 
     const order = await paypalClient.client().execute(request);
-
-    console.log("✅ PayPal Order Created:");
-    console.log(JSON.stringify(order.result, null, 2));
 
     // Update booking with PayPal order ID
     await prisma.booking.update({
@@ -242,160 +225,13 @@ router.post('/create-paypal-order', authenticate, async (req, res) => {
     console.error('Create PayPal order error:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to create PayPal order',
-      error: error.message
+      message: 'Failed to create PayPal order'
     });
   }
 });
 
-// ✅ UPDATED: Verify Stripe Payment - WITH NOTIFICATIONS
-router.post('/verify-stripe-payment', authenticate, async (req, res) => {
-  try {
-    const { bookingId, paymentIntentId } = req.body;
-
-    const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: {
-        tour: true,
-        tourist: { select: { id: true, name: true, email: true } },
-        guide: { select: { id: true, name: true, email: true } }
-      }
-    });
-
-    if (!booking) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'Booking not found'
-      });
-    }
-
-    // Verify payment with Stripe
-    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
-      expand: ['charges']
-    });
-
-    if (paymentIntent.status === 'succeeded') {
-      const [updatedBooking, payment, revenue] = await prisma.$transaction([
-        prisma.booking.update({
-          where: { id: bookingId },
-          data: {
-            status: 'CONFIRMED',
-            paymentStatus: 'SUCCEEDED'
-          },
-          include: {
-            tour: true,
-            tourist: { select: { id: true, name: true, email: true } },
-            guide: { select: { id: true, name: true, email: true } }
-          }
-        }),
-        prisma.payment.create({
-          data: {
-            bookingId,
-            amount: booking.totalAmount,
-            stripePaymentIntentId: paymentIntentId,
-            stripeChargeId: paymentIntent.charges?.data?.[0]?.id || null,
-            status: 'SUCCEEDED',
-            paymentMethod: 'stripe'
-          }
-        }),
-        prisma.adminRevenue.create({
-          data: {
-            bookingId,
-            amount: booking.platformFee,
-            source: 'platform_fee'
-          }
-        })
-      ]);
-
-      // ✅ SEND NOTIFICATIONS
-      try {
-        // Notify tourist - payment success
-        await createNotification(
-          updatedBooking.touristId,
-          'PAYMENT_SUCCESS',
-          'Payment Successful!',
-          `Your payment of $${booking.totalAmount.toFixed(2)} for ${updatedBooking.tour.title} was successful`,
-          `/tourist/bookings`,
-          null,
-          { bookingId, amount: parseFloat(booking.totalAmount) }
-        );
-
-        // Notify tourist - booking confirmed
-        await createNotification(
-          updatedBooking.touristId,
-          'BOOKING_CONFIRMED',
-          'Booking Confirmed!',
-          `Your booking for ${updatedBooking.tour.title} is confirmed`,
-          `/tourist/bookings`,
-          updatedBooking.guideId,
-          { bookingId, tourTitle: updatedBooking.tour.title }
-        );
-
-        // Notify guide - new booking
-        await createNotification(
-          updatedBooking.guideId,
-          'BOOKING_CONFIRMED',
-          'New Booking Received!',
-          `${updatedBooking.tourist.name} booked your tour: ${updatedBooking.tour.title}`,
-          `/guide/bookings`,
-          updatedBooking.touristId,
-          { bookingId, tourTitle: updatedBooking.tour.title }
-        );
-
-        // Notify guide - payment received
-        await createNotification(
-          updatedBooking.guideId,
-          'PAYMENT_SUCCESS',
-          'Payment Received!',
-          `Payment of $${booking.guideEarnings.toFixed(2)} received for ${updatedBooking.tour.title}`,
-          `/guide/earnings`,
-          null,
-          { bookingId, amount: parseFloat(booking.guideEarnings) }
-        );
-      } catch (notifError) {
-        console.error('Notification error:', notifError);
-        // Don't fail payment if notification fails
-      }
-
-      res.json({
-        status: 'success',
-        message: 'Payment confirmed',
-        data: { booking: updatedBooking, payment }
-      });
-    } else {
-      // ✅ NOTIFY PAYMENT FAILURE
-      try {
-        await createNotification(
-          booking.touristId,
-          'PAYMENT_FAILED',
-          'Payment Failed',
-          `Your payment for ${booking.tour.title} failed. Please try again.`,
-          `/tourist/bookings`,
-          null,
-          { bookingId }
-        );
-      } catch (notifError) {
-        console.error('Notification error:', notifError);
-      }
-
-      res.status(400).json({
-        status: 'error',
-        message: 'Payment not successful'
-      });
-    }
-
-  } catch (error) {
-    console.error('Verify Stripe payment error:', error);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to verify payment',
-      error: error.message
-    });
-  }
-});
-
-// ✅ UPDATED: Verify PayPal Payment - WITH NOTIFICATIONS
-router.post('/verify-paypal-payment', authenticate, async (req, res) => {
+// Verify PayPal Payment
+router.post('/verify-paypal-payment', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
   try {
     const { orderId, bookingReference } = req.body;
 
@@ -422,14 +258,26 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
       });
     }
 
+    if (booking.touristId !== req.user.id) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'Unauthorized'
+      });
+    }
+
     try {
       // Capture the PayPal order
       const request = new paypal.orders.OrdersCaptureRequest(orderId);
       request.requestBody({});
-      
+
       const capture = await paypalClient.client().execute(request);
 
       if (capture.result.status === 'COMPLETED') {
+        // Extract the capture ID from the PayPal response.
+        // This is what PayPal's Refund API requires — NOT the order ID.
+        // The order ID (orderId) is only used to capture; the capture ID is used to refund.
+        const captureId = capture.result.purchase_units?.[0]?.payments?.captures?.[0]?.id || null;
+
         const [updatedBooking, payment, revenue] = await prisma.$transaction([
           prisma.booking.update({
             where: { id: booking.id },
@@ -447,7 +295,8 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
             data: {
               bookingId: booking.id,
               amount: booking.totalAmount,
-              stripePaymentIntentId: orderId,
+              stripePaymentIntentId: orderId,   // order ID — kept for reference
+              stripeChargeId: captureId,        // capture ID — required for refunds
               status: 'SUCCEEDED',
               paymentMethod: 'paypal'
             }
@@ -461,20 +310,16 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
           })
         ]);
 
-        // ✅ SEND NOTIFICATIONS (same as Stripe)
         try {
-          // Notify tourist - payment success
           await createNotification(
             updatedBooking.touristId,
             'PAYMENT_SUCCESS',
             'Payment Successful!',
-            `Your payment of $${booking.totalAmount.toFixed(2)} for ${updatedBooking.tour.title} was successful`,
+            `Your payment of $${parseFloat(booking.totalAmount).toFixed(2)} for ${updatedBooking.tour.title} was successful`,
             `/tourist/bookings`,
             null,
             { bookingId: booking.id, amount: parseFloat(booking.totalAmount) }
           );
-
-          // Notify tourist - booking confirmed
           await createNotification(
             updatedBooking.touristId,
             'BOOKING_CONFIRMED',
@@ -484,8 +329,6 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
             updatedBooking.guideId,
             { bookingId: booking.id, tourTitle: updatedBooking.tour.title }
           );
-
-          // Notify guide - new booking
           await createNotification(
             updatedBooking.guideId,
             'BOOKING_CONFIRMED',
@@ -495,13 +338,11 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
             updatedBooking.touristId,
             { bookingId: booking.id, tourTitle: updatedBooking.tour.title }
           );
-
-          // Notify guide - payment received
           await createNotification(
             updatedBooking.guideId,
             'PAYMENT_SUCCESS',
             'Payment Received!',
-            `Payment of $${booking.guideEarnings.toFixed(2)} received for ${updatedBooking.tour.title}`,
+            `Payment of $${parseFloat(booking.guideEarnings).toFixed(2)} received for ${updatedBooking.tour.title}`,
             `/guide/earnings`,
             null,
             { bookingId: booking.id, amount: parseFloat(booking.guideEarnings) }
@@ -521,7 +362,7 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
 
     } catch (verifyError) {
       console.error('PayPal verification error:', verifyError);
-      
+
       await prisma.booking.update({
         where: { id: booking.id },
         data: {
@@ -530,7 +371,6 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
         }
       });
 
-      // ✅ NOTIFY PAYMENT FAILURE
       try {
         await createNotification(
           booking.touristId,
@@ -561,10 +401,10 @@ router.post('/verify-paypal-payment', authenticate, async (req, res) => {
 });
 
 // Delete/Cancel abandoned booking
-router.delete('/:bookingId/abandon', authenticate, async (req, res) => {
+router.delete('/:bookingId/abandon', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
   try {
     const { bookingId } = req.params;
-    
+
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId }
     });
@@ -577,12 +417,10 @@ router.delete('/:bookingId/abandon', authenticate, async (req, res) => {
       return res.status(403).json({ status: 'error', message: 'Unauthorized' });
     }
 
-    // Only allow deleting pending bookings with pending payment
     if (booking.status === 'PENDING' && booking.paymentStatus === 'PENDING') {
       await prisma.booking.delete({
         where: { id: bookingId }
       });
-
       res.json({ status: 'success', message: 'Booking cancelled' });
     } else {
       res.status(400).json({ status: 'error', message: 'Cannot delete this booking' });
@@ -605,22 +443,47 @@ router.delete('/:bookingId/abandon', authenticate, async (req, res) => {
 // ──────────────────────────────────────────────────────────────────────────────
 
 async function processGatewayRefund(booking, refundAmount) {
+  // Never throw from here — a failed gateway refund must NOT block the cancellation.
+  // The booking is always marked CANCELLED regardless; failed refunds are logged for
+  // manual processing via the PayPal / Khalti merchant dashboard.
   if (!booking.payment || refundAmount <= 0) return;
+
   const method = booking.payment.paymentMethod;
-  if (method === 'stripe') {
-    await stripe.refunds.create({
-      payment_intent: booking.paymentIntentId,
-      amount: Math.round(refundAmount * 100)
-    });
-  } else if (method === 'paypal') {
-    const req = new paypal.payments.CapturesRefundRequest(booking.payment.stripeChargeId);
-    req.requestBody({ amount: { value: refundAmount.toFixed(2), currency_code: 'USD' } });
-    await paypalClient.client().execute(req);
+
+  if (method === 'paypal') {
+    const captureId = booking.payment.stripeChargeId; // stored as capture ID after payment
+    if (!captureId) {
+      console.warn(
+        `[Refund] PayPal refund skipped for booking ${booking.id}: capture ID is null. ` +
+        `Refund $${refundAmount.toFixed(2)} manually via PayPal dashboard.`
+      );
+      return;
+    }
+    try {
+      const req = new paypal.payments.CapturesRefundRequest(captureId);
+      req.requestBody({ amount: { value: refundAmount.toFixed(2), currency_code: 'USD' } });
+      await paypalClient.client().execute(req);
+      console.log(`[Refund] PayPal refund of $${refundAmount.toFixed(2)} issued for booking ${booking.id}`);
+    } catch (err) {
+      // Log but do NOT rethrow — cancellation proceeds regardless
+      console.error(
+        `[Refund] PayPal refund FAILED for booking ${booking.id} (captureId: ${captureId}). ` +
+        `Process $${refundAmount.toFixed(2)} manually. Error: ${err.message || err}`
+      );
+    }
+    return;
   }
-  // Khalti refunds are manual via dashboard — just record it
+
+  if (method === 'khalti') {
+    // Khalti does not support programmatic refunds — must be done via Khalti merchant dashboard
+    console.warn(
+      `[Refund] Khalti refund of $${refundAmount.toFixed(2)} for booking ${booking.id} ` +
+      `must be processed manually via the Khalti merchant dashboard.`
+    );
+  }
 }
 
-router.post('/:bookingId/cancel', authenticate, async (req, res) => {
+router.post('/:bookingId/cancel', authenticate, authorizeRoles('TOURIST', 'GUIDE'), async (req, res) => {
   try {
     const { bookingId } = req.params;
     const { reason } = req.body;
@@ -653,16 +516,14 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
     }
 
     const totalAmount  = parseFloat(booking.totalAmount);
-    const platformFee  = parseFloat(booking.platformFee);   // 15%
-    const guideShare   = parseFloat(booking.guideEarnings); // 85%
     const now          = new Date();
     const startDate    = new Date(booking.startDate);
     const hoursUntil   = (startDate - now) / (1000 * 60 * 60);
     const hasPaid      = booking.paymentStatus === 'SUCCEEDED';
 
     let refundAmount      = 0;
-    let fineAmount        = 0;         // amount withheld from tourist OR charged to guide
-    let guideFineAmount   = 0;         // extra fine deducted from guide future earnings
+    let fineAmount        = 0;
+    let guideFineAmount   = 0;
     let paymentStatusUpd  = 'REFUNDED';
     let refundStatusUpd   = null;
     let cancellationMsg   = '';
@@ -673,19 +534,20 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
         return res.status(400).json({ status: 'error', message: 'Tour has already started. Contact support.' });
       }
 
-      refundAmount     = hasPaid ? totalAmount : 0;   // full refund to tourist
-      guideFineAmount  = totalAmount * 0.10;           // 10% fine on guide
+      refundAmount     = hasPaid ? totalAmount : 0;
+      guideFineAmount  = totalAmount * 0.10;
       paymentStatusUpd = hasPaid ? 'REFUNDED' : booking.paymentStatus;
       refundStatusUpd  = hasPaid ? 'PROCESSING' : null;
       cancellationMsg  = `Guide cancelled. ${hasPaid ? `Full refund of $${refundAmount.toFixed(2)} issued to tourist.` : ''} A 10% fine ($${guideFineAmount.toFixed(2)}) has been applied to the guide.`;
 
-      if (hasPaid) await processGatewayRefund(booking, refundAmount);
+      if (hasPaid) {
+        await processGatewayRefund(booking, refundAmount);
+      }
 
-      // Deduct fine from guide earnings as a negative adminRevenue entry
       await prisma.adminRevenue.create({
         data: {
           bookingId: booking.id,
-          amount: -guideFineAmount,   // negative = guide penalty
+          amount: -guideFineAmount,
           source: 'guide_cancellation_fine'
         }
       });
@@ -700,12 +562,10 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
       }
 
       if (!hasPaid) {
-        // Unpaid PENDING booking — just cancel, no refund logic needed
         refundAmount     = 0;
         paymentStatusUpd = booking.paymentStatus;
         cancellationMsg  = 'Booking cancelled.';
       } else if (hoursUntil > 72) {
-        // > 72 hours → 100% refund
         refundAmount     = totalAmount;
         fineAmount       = 0;
         paymentStatusUpd = 'REFUNDED';
@@ -714,7 +574,6 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
         await processGatewayRefund(booking, refundAmount);
 
       } else if (hoursUntil > 48) {
-        // 48–72 hours → 50% refund, 50% fine
         refundAmount     = totalAmount * 0.5;
         fineAmount       = totalAmount * 0.5;
         paymentStatusUpd = 'PARTIALLY_REFUNDED';
@@ -722,27 +581,23 @@ router.post('/:bookingId/cancel', authenticate, async (req, res) => {
         cancellationMsg  = `50% refund ($${refundAmount.toFixed(2)}) issued. $${fineAmount.toFixed(2)} cancellation fee applies (48–72h policy).`;
         await processGatewayRefund(booking, refundAmount);
 
-        // Distribute the fine: guide gets 85%, admin keeps 15%
         const guideFineCut = fineAmount * 0.85;
         const adminFineCut = fineAmount * 0.15;
         await prisma.adminRevenue.create({
           data: { bookingId: booking.id, amount: adminFineCut, source: 'cancellation_fine' }
         });
-        // Credit guide's share of fine (they already earned it)
         await prisma.booking.update({
           where: { id: bookingId },
-          data: { guideEarnings: { increment: guideFineCut } }  // keep their fine portion
+          data: { guideEarnings: { increment: guideFineCut } }
         });
 
       } else {
-        // < 48 hours → 0% refund
         refundAmount     = 0;
         fineAmount       = totalAmount;
         paymentStatusUpd = 'PARTIALLY_REFUNDED';
         refundStatusUpd  = null;
         cancellationMsg  = `No refund applies (cancelled less than 48 hours before tour). $${fineAmount.toFixed(2)} cancellation fee charged.`;
 
-        // Distribute full amount as fine
         const guideFineCut = fineAmount * 0.85;
         const adminFineCut = fineAmount * 0.15;
         await prisma.adminRevenue.create({
@@ -824,7 +679,8 @@ router.get('/my-bookings', authenticate, authorizeRoles('TOURIST'), async (req, 
           include: {
             guide: { select: { id: true, name: true, email: true, phone: true } }
           }
-        }
+        },
+        review: true
       },
       orderBy: { createdAt: 'desc' }
     });
