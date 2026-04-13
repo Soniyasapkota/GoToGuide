@@ -1,26 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { loadStripe } from '@stripe/stripe-js';
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
 import {
-  Calendar, Users, CreditCard, Check, AlertCircle,
+  Calendar, Users, Check, AlertCircle,
   ArrowLeft, Wallet, Globe, Smartphone
 } from 'lucide-react';
 import axios from '../../config/axiosConfig';
 import toast from 'react-hot-toast';
-import { DualPrice, useDualPrice, formatUSD } from '../../utils/currency';
-
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
+import { DualPrice, formatUSD } from '../../utils/currency';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-/**
- * Returns only availability slots that:
- *  - have not already passed (endDate > today)
- *  - are not currently ongoing (startDate > today + 2 days advance rule)
- *  - still have open spots
- */
 function getAvailableSlots(tour) {
   if (!tour?.availability) return [];
 
@@ -33,14 +23,12 @@ function getAvailableSlots(tour) {
     const start = new Date(slot.startDate);
     const end = new Date(slot.endDate);
 
-    // Tour already ended
     if (end < today) return false;
-    // Tour is ongoing or starts within 2-day advance window
     if (start <= twoDaysFromNow) return false;
 
-    // Check remaining spots
+    // Only CONFIRMED bookings block spots — PENDING ones don't count
     const booked = (slot.bookings || [])
-      .filter((b) => b.status !== 'CANCELLED')
+      .filter((b) => b.status === 'CONFIRMED')
       .reduce((sum, b) => sum + b.numberOfPeople, 0);
 
     return slot.maxBookings - booked > 0;
@@ -49,7 +37,7 @@ function getAvailableSlots(tour) {
 
 function spotsLeft(slot) {
   const booked = (slot.bookings || [])
-    .filter((b) => b.status !== 'CANCELLED')
+    .filter((b) => b.status === 'CONFIRMED')
     .reduce((sum, b) => sum + b.numberOfPeople, 0);
   return slot.maxBookings - booked;
 }
@@ -59,75 +47,6 @@ function formatDate(dateStr) {
     month: 'long', day: 'numeric', year: 'numeric'
   });
 }
-
-// ─── Stripe Payment Form ─────────────────────────────────────────────────────
-
-const StripePaymentForm = ({ booking, clientSecret, onSuccess }) => {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [processing, setProcessing] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!stripe || !elements) return;
-
-    setProcessing(true);
-    try {
-      const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
-        payment_method: { card: elements.getElement(CardElement) }
-      });
-
-      if (error) {
-        toast.error(error.message);
-      } else if (paymentIntent.status === 'succeeded') {
-        await axios.post('/api/bookings/verify-stripe-payment', {
-          bookingId: booking.id,
-          paymentIntentId: paymentIntent.id
-        });
-        toast.success('Payment successful!');
-        onSuccess();
-      }
-    } catch (err) {
-      console.error('Stripe payment error:', err);
-      toast.error('Payment failed');
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="bg-gray-50 rounded-lg p-4">
-        <label className="block text-sm font-semibold text-gray-700 mb-3">Card Details</label>
-        <div className="bg-white rounded-lg p-4 border border-gray-300">
-          <CardElement
-            options={{
-              style: {
-                base: { fontSize: '16px', color: '#424770', '::placeholder': { color: '#aab7c4' } },
-                invalid: { color: '#9e2146' }
-              }
-            }}
-          />
-        </div>
-        <p className="text-xs text-gray-500 mt-2">
-          Test card: 4242 4242 4242 4242 | Any future date | Any 3 digits
-        </p>
-      </div>
-
-      <button
-        onClick={handleSubmit}
-        disabled={!stripe || processing}
-        className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white py-4 rounded-xl font-bold transition-colors flex items-center justify-center"
-      >
-        {processing ? (
-          <><div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />Processing...</>
-        ) : (
-          <><CreditCard className="w-5 h-5 mr-2" />Pay {formatUSD(booking.totalAmount)}</>
-        )}
-      </button>
-    </div>
-  );
-};
 
 // ─── PayPal Payment Form ──────────────────────────────────────────────────────
 
@@ -186,7 +105,6 @@ const PayPalPaymentForm = ({ booking, onSuccess }) => {
 
 const KhaltiPaymentForm = ({ booking }) => {
   const [loading, setLoading] = useState(false);
-  // rateInfo holds the live conversion returned by the backend after initiation
   const [rateInfo, setRateInfo] = useState(null);
 
   const handleKhaltiPay = async () => {
@@ -197,7 +115,6 @@ const KhaltiPaymentForm = ({ booking }) => {
       });
       const { payment_url, amountNpr, exchangeRate } = response.data.data;
       setRateInfo({ amountNpr, exchangeRate });
-      // Small delay so the user can see the converted amount before redirect
       await new Promise((r) => setTimeout(r, 800));
       window.location.href = payment_url;
     } catch (error) {
@@ -211,7 +128,6 @@ const KhaltiPaymentForm = ({ booking }) => {
 
   return (
     <div className="space-y-6">
-      {/* Currency conversion info box */}
       <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
         <div className="flex items-start gap-3">
           <Smartphone className="w-5 h-5 text-purple-600 mt-0.5 flex-shrink-0" />
@@ -231,7 +147,6 @@ const KhaltiPaymentForm = ({ booking }) => {
         </div>
       </div>
 
-      {/* Live conversion display */}
       <div className="bg-white border border-purple-200 rounded-lg p-4">
         <p className="text-xs text-gray-500 uppercase font-semibold mb-3 tracking-wide">Amount to be charged</p>
         <div className="flex items-center justify-between">
@@ -276,7 +191,7 @@ const KhaltiPaymentForm = ({ booking }) => {
         ) : (
           <>
             <span className="bg-white text-purple-600 text-xs font-extrabold px-2 py-0.5 rounded">K</span>
-            Pay ${usd} USD with Khalti
+            Pay {usd} USD with Khalti
           </>
         )}
       </button>
@@ -301,9 +216,7 @@ const BookingCheckout = () => {
   const [step, setStep] = useState(1);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(null);
   const [booking, setBooking] = useState(null);
-  const [stripeClientSecret, setStripeClientSecret] = useState(null);
 
-  // Pre-fill from TourDetail if navigated with state
   const preselected = location.state || {};
 
   const [formData, setFormData] = useState({
@@ -313,19 +226,17 @@ const BookingCheckout = () => {
     specialRequests: ''
   });
 
-  // Selected slot object (kept separately so we don't re-fetch)
   const [selectedSlot, setSelectedSlot] = useState(null);
 
   useEffect(() => { fetchTour(); }, [tourId]);
 
-  // Once tour loads, pre-fill selectedSlot from navigation state
   useEffect(() => {
     if (!tour || !preselected.availabilityId) return;
     const slot = getAvailableSlots(tour).find(s => s.id === preselected.availabilityId);
     if (slot) setSelectedSlot(slot);
   }, [tour]);
 
-  // Cleanup: delete abandoned PENDING booking on unmount
+  // Cleanup: delete abandoned PENDING booking when leaving without paying
   useEffect(() => {
     return () => {
       if (booking && booking.status === 'PENDING' && booking.paymentStatus === 'PENDING') {
@@ -365,40 +276,57 @@ const BookingCheckout = () => {
       toast.error('Please select an availability slot');
       return;
     }
+    if (selectedSlot) {
+      const left = spotsLeft(selectedSlot);
+      if (formData.numberOfPeople > left) {
+        toast.error(`Only ${left} spot${left !== 1 ? 's' : ''} available for this slot`);
+        return;
+      }
+      if (formData.numberOfPeople > tour.maxGroupSize) {
+        toast.error(`Maximum group size is ${tour.maxGroupSize}`);
+        return;
+      }
+    }
     setStep(2);
   };
 
   const handlePaymentMethodSelect = async (method) => {
     setSelectedPaymentMethod(method);
     setCreating(true);
+
+    // If there's a leftover PENDING booking (e.g. user went back from step 3),
+    // abandon it first so those spots are freed before creating a new one.
+    if (booking && booking.status === 'PENDING' && booking.paymentStatus === 'PENDING') {
+      await axios.delete(`/api/bookings/${booking.id}/abandon`).catch(() => {});
+      setBooking(null);
+    }
+
     try {
       const response = await axios.post('/api/bookings/create', {
         tourId,
         ...formData,
-        paymentMethod: method === 'khalti' ? 'stripe' : method // backend accepts stripe/paypal; khalti is handled separately
+        paymentMethod: method  // 'khalti' or 'paypal'
       });
 
-      const { booking: newBooking, payment } = response.data.data;
+      const { booking: newBooking } = response.data.data;
       setBooking(newBooking);
-
-      if (method === 'stripe') {
-        setStripeClientSecret(payment.clientSecret);
-      }
-
       setStep(3);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to create booking');
+      setSelectedPaymentMethod(null);
     } finally {
       setCreating(false);
     }
   };
 
   const handlePaymentSuccess = () => {
-    navigate('/tourist/bookings', { 
-      state: { 
+    // Clear the booking ref so the cleanup effect doesn't delete the confirmed booking
+    setBooking(null);
+    navigate('/tourist/bookings', {
+      state: {
         message: 'Booking confirmed successfully!',
-        refreshNotifications: true   // tells Header to re-fetch notifications
-      } 
+        refreshNotifications: true
+      }
     });
   };
 
@@ -420,7 +348,18 @@ const BookingCheckout = () => {
 
         {/* Back button */}
         <button
-          onClick={() => step === 1 ? navigate(-1) : setStep(step - 1)}
+          onClick={async () => {
+            // Going back from payment step — abandon the PENDING booking so spots are freed
+            if (step === 3 && booking && booking.status === 'PENDING' && booking.paymentStatus === 'PENDING') {
+              await axios.delete(`/api/bookings/${booking.id}/abandon`).catch(() => {});
+              setBooking(null);
+            }
+            if (step === 1) {
+              navigate(-1);
+            } else {
+              setStep(step - 1);
+            }
+          }}
           className="flex items-center text-orange-600 hover:text-orange-700 mb-6"
         >
           <ArrowLeft className="w-5 h-5 mr-2" />
@@ -457,7 +396,6 @@ const BookingCheckout = () => {
               {/* ── Step 1: Booking Details ──────────────────────────────── */}
               {step === 1 && (
                 <div className="space-y-6">
-                  {/* Availability slot selector — only shows open slots */}
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
                       <Calendar className="w-4 h-4 inline mr-1" />
@@ -490,7 +428,6 @@ const BookingCheckout = () => {
                     )}
                   </div>
 
-                  {/* Number of people */}
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
                       <Users className="w-4 h-4 inline mr-1" />
@@ -512,7 +449,6 @@ const BookingCheckout = () => {
                     )}
                   </div>
 
-                  {/* Special requests */}
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
                       Special Requests (Optional)
@@ -526,16 +462,15 @@ const BookingCheckout = () => {
                     />
                   </div>
 
-                  {/* Cancellation policy */}
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                     <div className="flex items-start">
                       <AlertCircle className="w-5 h-5 text-blue-600 mt-0.5 mr-3 flex-shrink-0" />
                       <div className="text-sm text-blue-900">
                         <p className="font-semibold mb-1">Cancellation Policy:</p>
                         <ul className="list-disc list-inside space-y-1">
-                          <li>Cancel 2+ days before: Full refund</li>
-                          <li>Cancel 1–2 days before: 50% refund</li>
-                          <li>Cancel &lt;24 hours: No refund</li>
+                          <li>Cancel 72+ hours before: Full refund</li>
+                          <li>Cancel 48–72 hours before: 50% refund</li>
+                          <li>Cancel less than 48 hours: No refund</li>
                         </ul>
                       </div>
                     </div>
@@ -554,7 +489,6 @@ const BookingCheckout = () => {
               {/* ── Step 2: Payment Method ───────────────────────────────── */}
               {step === 2 && (
                 <div className="space-y-4">
-                  {/* Show selected slot summary — no re-selection needed */}
                   {selectedSlot && (
                     <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 mb-6">
                       <p className="text-sm font-semibold text-orange-800 mb-1">Selected Tour Dates</p>
@@ -573,7 +507,7 @@ const BookingCheckout = () => {
                   {/* Khalti */}
                   <button
                     onClick={() => handlePaymentMethodSelect('khalti')}
-                    disabled={creating && selectedPaymentMethod === 'khalti'}
+                    disabled={creating}
                     className="w-full border-2 border-gray-200 hover:border-purple-500 rounded-xl p-6 text-left transition-all group disabled:opacity-50"
                   >
                     <div className="flex items-center justify-between">
@@ -598,7 +532,7 @@ const BookingCheckout = () => {
                   {/* PayPal */}
                   <button
                     onClick={() => handlePaymentMethodSelect('paypal')}
-                    disabled={creating && selectedPaymentMethod === 'paypal'}
+                    disabled={creating}
                     className="w-full border-2 border-gray-200 hover:border-blue-500 rounded-xl p-6 text-left transition-all group disabled:opacity-50"
                   >
                     <div className="flex items-center justify-between">
@@ -620,31 +554,6 @@ const BookingCheckout = () => {
                     </div>
                   </button>
 
-                  {/* Stripe */}
-                  <button
-                    onClick={() => handlePaymentMethodSelect('stripe')}
-                    disabled={creating && selectedPaymentMethod === 'stripe'}
-                    className="w-full border-2 border-gray-200 hover:border-indigo-500 rounded-xl p-6 text-left transition-all group disabled:opacity-50"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-4">
-                        <div className="w-16 h-16 bg-indigo-100 rounded-lg flex items-center justify-center group-hover:bg-indigo-200 transition-colors">
-                          <CreditCard className="w-8 h-8 text-indigo-600" />
-                        </div>
-                        <div>
-                          <h3 className="text-lg font-bold text-gray-900">Credit/Debit Card</h3>
-                          <p className="text-sm text-gray-600">Visa, Mastercard, or American Express</p>
-                          <p className="text-xs text-indigo-600 font-semibold mt-1">
-                            💳 <DualPrice usd={totalPrice} /> (Secure Payment)
-                          </p>
-                        </div>
-                      </div>
-                      {creating && selectedPaymentMethod === 'stripe' && (
-                        <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-                      )}
-                    </div>
-                  </button>
-
                   <div className="bg-gray-50 rounded-lg p-4 mt-4">
                     <div className="flex items-start">
                       <Globe className="w-5 h-5 text-gray-600 mt-0.5 mr-3 flex-shrink-0" />
@@ -660,16 +569,6 @@ const BookingCheckout = () => {
               {/* ── Step 3: Payment Forms ────────────────────────────────── */}
               {step === 3 && selectedPaymentMethod === 'khalti' && booking && (
                 <KhaltiPaymentForm booking={booking} />
-              )}
-
-              {step === 3 && selectedPaymentMethod === 'stripe' && booking && (
-                <Elements stripe={stripePromise}>
-                  <StripePaymentForm
-                    booking={booking}
-                    clientSecret={stripeClientSecret}
-                    onSuccess={handlePaymentSuccess}
-                  />
-                </Elements>
               )}
 
               {step === 3 && selectedPaymentMethod === 'paypal' && booking && (
@@ -725,8 +624,6 @@ const BookingCheckout = () => {
                       ? '🇳🇵 Payment via Khalti (NPR)'
                       : selectedPaymentMethod === 'paypal'
                       ? 'Payment processed via PayPal'
-                      : selectedPaymentMethod === 'stripe'
-                      ? 'Payment processed via Stripe'
                       : 'Choose a payment method to continue'}
                   </p>
                 </div>

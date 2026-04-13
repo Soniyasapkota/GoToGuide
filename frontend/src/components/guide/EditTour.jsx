@@ -24,6 +24,7 @@ const EditTour = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [hasActiveBookings, setHasActiveBookings] = useState(false);
   const imageInputRef = useRef(null);
   
   const [tourData, setTourData] = useState({
@@ -34,7 +35,7 @@ const EditTour = () => {
     price: '',
     maxGroupSize: '',
     difficulty: 'Easy',
-    category: 'OTHER',
+    inclusions: [''],
     exclusions: [''],
     itinerary: [{ day: 1, title: '', description: '', activities: [''] }],
     images: [],
@@ -65,6 +66,12 @@ const EditTour = () => {
         return;
       }
 
+      // Block major edits if there are confirmed or pending bookings
+      const activeBookings = tour.bookings?.some(
+        b => b.status === 'CONFIRMED' || b.status === 'PENDING'
+      );
+      setHasActiveBookings(activeBookings);
+
       setTourData({
         title: tour.title,
         description: tour.description,
@@ -73,7 +80,6 @@ const EditTour = () => {
         price: tour.price,
         maxGroupSize: tour.maxGroupSize,
         difficulty: tour.difficulty,
-        category: tour.category || 'OTHER',
         inclusions: tour.inclusions?.length > 0 ? tour.inclusions : [''],
         exclusions: tour.exclusions?.length > 0 ? tour.exclusions : [''],
         itinerary: tour.itinerary?.length > 0 
@@ -299,6 +305,11 @@ const EditTour = () => {
       return;
     }
 
+    if (hasActiveBookings) {
+      toast.error('Cannot edit tour details while confirmed or pending bookings exist. Only availability slots can be changed.');
+      return;
+    }
+
     setSubmitting(true);
     
     try {
@@ -348,11 +359,22 @@ const EditTour = () => {
       <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50 py-8">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Warning Banner */}
-          <div className="bg-yellow-50 border-2 border-yellow-200 rounded-xl p-4 mb-6">
-            <p className="text-sm text-yellow-800 font-medium">
-              ⚠️ Note: Updating your tour will reset its verification status to "Pending" and require admin re-approval.
-            </p>
-          </div>
+          {hasActiveBookings ? (
+            <div className="bg-red-50 border-2 border-red-300 rounded-xl p-4 mb-6">
+              <p className="text-sm text-red-800 font-semibold mb-1">
+                🔒 Tour details are locked — active bookings exist
+              </p>
+              <p className="text-sm text-red-700">
+                Customers have confirmed or pending bookings on this tour. To protect them, major details (title, price, description, itinerary, etc.) cannot be edited. You can still add or manage availability slots below.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-yellow-50 border-2 border-yellow-200 rounded-xl p-4 mb-6">
+              <p className="text-sm text-yellow-800 font-medium">
+                ⚠️ Note: Updating major tour details will reset verification status to "Pending" and require admin re-approval.
+              </p>
+            </div>
+          )}
 
           {/* Back Button */}
           <button
@@ -366,6 +388,8 @@ const EditTour = () => {
           <h1 className="text-3xl font-bold text-gray-900 mb-8">Edit Tour</h1>
           
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Major fields locked when active bookings exist */}
+            <fieldset disabled={hasActiveBookings} className={hasActiveBookings ? 'opacity-60 pointer-events-none' : ''}>
             {/* Basic Information */}
             <div className="bg-white rounded-xl shadow-sm p-6">
               <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center">
@@ -471,32 +495,6 @@ const EditTour = () => {
                       <option value="Difficult">Difficult</option>
                     </select>
                   </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Tour Category *
-                    </label>
-                    <select
-                      name="category"
-                      value={tourData.category}
-                      onChange={handleInputChange}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                      required
-                    >
-                      <option value="HIKING">🥾 Hiking</option>
-                      <option value="TREKKING">⛺ Trekking</option>
-                      <option value="HISTORICAL">🏛️ Historical</option>
-                      <option value="CITY_TOUR">🏙️ City Tour</option>
-                      <option value="CULTURAL">🎭 Cultural</option>
-                      <option value="WILDLIFE">🦁 Wildlife</option>
-                      <option value="ADVENTURE">🧗 Adventure</option>
-                      <option value="WATER_SPORTS">🚣 Water Sports</option>
-                      <option value="SPIRITUAL">🕌 Spiritual</option>
-                      <option value="FOOD_TOUR">🍜 Food Tour</option>
-                      <option value="PHOTOGRAPHY">📷 Photography</option>
-                      <option value="OTHER">✨ Other</option>
-                    </select>
-                  </div>
                 </div>
               </div>
             </div>
@@ -526,6 +524,8 @@ const EditTour = () => {
                 initialMapData={tourData.mapData}
               />
             </div>
+
+            </fieldset>{/* end locked major fields */}
 
             {/* Availability */}
             <div className="bg-white rounded-xl shadow-sm p-6">
@@ -823,7 +823,7 @@ const EditTour = () => {
               </button>
               <button
                 type="submit"
-                disabled={submitting || uploadingImages}
+                disabled={submitting || uploadingImages || hasActiveBookings}
                 className="flex-1 bg-orange-600 hover:bg-orange-700 text-white py-4 rounded-lg font-semibold transition-colors disabled:opacity-50 flex items-center justify-center"
               >
                 {submitting ? (
@@ -831,6 +831,8 @@ const EditTour = () => {
                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
                     Updating...
                   </>
+                ) : hasActiveBookings ? (
+                  '🔒 Details Locked (Active Bookings)'
                 ) : (
                   'Update Tour'
                 )}
