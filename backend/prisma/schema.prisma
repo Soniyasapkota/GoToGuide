@@ -74,6 +74,7 @@ model User {
   withdrawalRequests       Withdrawal[]            @relation("GuideWithdrawals")
   budgetParticipations BudgetParticipant[]  @relation("BudgetParticipants")  
   budgetContributions  BudgetContribution[] @relation("BudgetContributions") 
+  touristRefundWithdrawals TouristRefundWithdrawal[] @relation("TouristRefundWithdrawals")
 
   isSuspended  Boolean   @default(false)
   suspendedAt  DateTime?
@@ -83,6 +84,8 @@ model User {
 
   notifications       Notification[]   @relation("UserNotifications")
   sentNotifications   Notification[]   @relation("NotificationActor")
+
+  adminWithdrawals  AdminWithdrawal[]  @relation("AdminWithdrawals")
 
   @@map("users")
 }
@@ -807,6 +810,53 @@ model Notification {
   @@index([createdAt])
   @@index([type])
   @@map("notifications")
+}
+
+model AdminWithdrawal {
+  id               String    @id @default(uuid())
+  adminId          String
+  amount           Decimal   @db.Decimal(10, 2)
+  status           String    @default("PENDING")
+  withdrawalMethod String    @default("bank")
+  paypalEmail      String?
+  paypalPayoutId   String?
+  accountName      String?
+  accountNumber    String?
+  bankName         String?
+  swiftCode        String?
+  rejectionReason  String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  admin            User      @relation("AdminWithdrawals", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([status])
+  @@map("admin_withdrawals")
+}
+
+model TouristRefundWithdrawal {
+  id               String           @id @default(uuid())
+  touristId        String
+  amount           Decimal          @db.Decimal(10, 2)
+  status           WithdrawalStatus @default(PENDING)
+  withdrawalMethod String           @default("paypal")
+  paypalEmail      String?
+  paypalPayoutId   String?
+  accountName      String?
+  accountNumber    String?
+  bankName         String?
+  swiftCode        String?
+  khaltiId         String?
+  rejectionReason  String?
+  reviewedAt       DateTime?
+  reviewedBy       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  tourist          User             @relation("TouristRefundWithdrawals", fields: [touristId], references: [id], onDelete: Cascade)
+
+  @@index([touristId])
+  @@map("tourist_refund_withdrawals")
 }
 
 enum UserRole {
