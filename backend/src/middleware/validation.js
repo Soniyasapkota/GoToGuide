@@ -21,8 +21,8 @@ const registerValidation = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('password')
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters long')
+    .isLength({ min: 8 })
+    .withMessage('Password must be at least 8 characters long')
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
     .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
   body('name')
@@ -33,7 +33,7 @@ const registerValidation = [
     .withMessage('Name must be between 2 and 100 characters'),
   body('role')
     .optional()
-    .isIn(['ADMIN', 'GUIDE', 'TOURIST'])
+    .isIn(['GUIDE', 'TOURIST'])
     .withMessage('Role must be either ADMIN, GUIDE, or TOURIST'),
   body('phone')
     .optional()

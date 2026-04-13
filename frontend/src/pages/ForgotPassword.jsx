@@ -29,7 +29,7 @@ const ForgotPassword = () => {
         {/* Logo */}
         <div className="flex items-center justify-center mb-8 space-x-2">
           <MapPin className="w-8 h-8 text-orange-600" />
-          <span className="text-2xl font-bold text-gray-900">TourNepal</span>
+          <span className="text-2xl font-bold text-gray-900">GoToGuide</span>
         </div>
 
         <div className="bg-white rounded-2xl shadow-xl p-8">

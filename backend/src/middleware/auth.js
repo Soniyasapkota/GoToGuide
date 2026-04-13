@@ -89,7 +89,6 @@ const authenticate = async (req, res, next) => {
     return res.status(401).json({
       status: 'error',
       message: 'Invalid token. Authorization denied.',
-      error: error.message
     });
   }
 };
@@ -161,7 +160,6 @@ const authenticateWithoutVerification = async (req, res, next) => {
     return res.status(401).json({
       status: 'error',
       message: 'Invalid token. Authorization denied.',
-      error: error.message
     });
   }
 };
@@ -210,7 +208,6 @@ const authenticateBasic = async (req, res, next) => {
     return res.status(401).json({
       status: 'error',
       message: 'Invalid token. Authorization denied.',
-      error: error.message
     });
   }
 };

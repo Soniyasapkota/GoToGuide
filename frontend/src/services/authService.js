@@ -13,7 +13,6 @@ export const authService = {
     if (response.data.status === 'success') {
       const { accessToken, refreshToken, user } = response.data.data;
       localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refreshToken);
       localStorage.setItem('user', JSON.stringify(user));
     }
     return response.data;
@@ -25,7 +24,6 @@ export const authService = {
       await API.post('/auth/logout');
     } finally {
       localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
     }
   },

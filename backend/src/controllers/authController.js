@@ -44,7 +44,8 @@ const register = async (req, res) => {
     const emailTokenExpiry = generateTokenExpiry();
 
     // Determine verification requirements based on role
-    const userRole = role || 'TOURIST';
+   const allowedRoles = ['TOURIST', 'GUIDE'];
+   const userRole = allowedRoles.includes(role) ? role : 'TOURIST';
     const isGuide = userRole === 'GUIDE';
 
     // Create user data
@@ -123,7 +124,6 @@ const register = async (req, res) => {
     res.status(500).json({
       status: 'error',
       message: 'Error registering user',
-      error: error.message
     });
   }
 };
@@ -329,19 +329,31 @@ const login = async (req, res) => {
         : user.guideVerificationStatus === 'REJECTED'
         ? "Your guide account application was rejected. Please contact support or resubmit your documents."
         : "Your guide account requires admin verification.";
+      res.cookie('refreshToken', refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        maxAge: 7 * 24 * 60 * 60 * 1000
+      });
       return res.status(200).json({
         status: 'success', message: statusMessage,
-        data: { user: userWithoutSensitiveData, accessToken, refreshToken, requiresGuideVerification: true, guideVerificationStatus: user.guideVerificationStatus }
+        data: { user: userWithoutSensitiveData, accessToken, requiresGuideVerification: true, guideVerificationStatus: user.guideVerificationStatus }
       });
     }
 
+    res.cookie('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+    });
     res.json({
       status: 'success', message: 'Login successful',
-      data: { user: userWithoutSensitiveData, accessToken, refreshToken }
+      data: { user: userWithoutSensitiveData, accessToken }
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ status: 'error', message: 'Error logging in', error: error.message });
+    res.status(500).json({ status: 'error', message: 'Error logging in' });
   }
 };
 
@@ -350,9 +362,14 @@ const login = async (req, res) => {
 // @access  Private
 const logout = async (req, res) => {
   try {
+    res.clearCookie('refreshToken', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict'
+    });
     res.json({
       status: 'success',
-      message: 'Logout successful. Please delete tokens from client storage.'
+      message: 'Logout successful.'
     });
   } catch (error) {
     console.error('Logout error:', error);
@@ -418,18 +435,14 @@ const getMe = async (req, res) => {
 // @access  Public
 const refreshAccessToken = async (req, res) => {
   try {
-    const { refreshToken } = req.body;
-
-    if (!refreshToken) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Refresh token is required'
-      });
-    }
-
-    // Verify refresh token
-    const decoded = verifyRefreshToken(refreshToken);
-
+    const refreshToken = req.cookies?.refreshToken;
+  if (!refreshToken) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Refresh token is required'
+    });
+  }
+  const decoded = verifyRefreshToken(refreshToken);
     // Check if user exists
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId }
@@ -510,8 +523,8 @@ const resetPassword = async (req, res) => {
     const { token } = req.params;
     const { password } = req.body;
 
-    if (!password || password.length < 6) {
-      return res.status(400).json({ status: 'error', message: 'Password must be at least 6 characters' });
+    if (!password || password.length < 8) {
+      return res.status(400).json({ status: 'error', message: 'Password must be at least 8 characters' });
     }
 
     const user = await prisma.user.findFirst({
