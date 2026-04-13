@@ -198,8 +198,8 @@ const StatsBar = ({ budgets }) => {
   return (
     <div className="grid grid-cols-3 gap-4 mb-8">
       {[
-        { icon: Wallet,     label: 'Total Budget',   value: `$${totalBudget.toLocaleString()}`, grad: 'from-violet-500 to-purple-600' },
-        { icon: TrendingUp, label: 'Total Spent',    value: `$${totalSpent.toLocaleString()}`,  grad: 'from-rose-400 to-pink-500' },
+        { icon: Wallet,     label: 'Total Budget',   value: `${totalBudget.toLocaleString()}`, grad: 'from-violet-500 to-purple-600' },
+        { icon: TrendingUp, label: 'Total Spent',    value: `${totalSpent.toLocaleString()}`,  grad: 'from-rose-400 to-pink-500' },
         { icon: overCount > 0 ? AlertCircle : PiggyBank,
           label: overCount > 0 ? 'Over Budget' : 'Active',
           value: overCount > 0 ? overCount : budgets.length,

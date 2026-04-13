@@ -98,6 +98,30 @@ const UserSearchInput = ({ onSelect, excludeIds = [], placeholder = 'Search by n
 const ExpenseModal = ({ budget, participants, currentUser, expense, onClose, onSave }) => {
   const isEdit = !!expense;
   const [loading, setLoading] = useState(false);
+
+  // Build initial payers: if editing, try to reconstruct from splits; else default to current user
+  const buildInitialPayers = () => {
+    if (isEdit && expense.splits?.length > 0) {
+      const payerMap = {};
+      expense.splits.forEach(split => {
+        const pid = split.payerId || split.payer?.id;
+        if (pid && !payerMap[pid]) {
+          payerMap[pid] = {
+            userId: pid,
+            name: split.payer?.name || 'Unknown',
+            amount: ''
+          };
+        }
+      });
+      const list = Object.values(payerMap);
+      if (list.length > 0) return list;
+    }
+    // Default: current user or expense original payer
+    const defaultId = expense?.user?.id || currentUser?.id || '';
+    const defaultUser = participants.find(p => p.userId === defaultId);
+    return [{ userId: defaultId, name: defaultUser?.user?.name || currentUser?.name || 'You', amount: expense?.amount?.toString() || '' }];
+  };
+
   const [form, setForm] = useState({
     category:     expense?.category    || 'FOOD',
     amount:       expense?.amount      || '',
@@ -105,16 +129,63 @@ const ExpenseModal = ({ budget, participants, currentUser, expense, onClose, onS
     date:         expense?.date ? expense.date.split('T')[0] : new Date().toISOString().split('T')[0],
     location:     expense?.location    || '',
     notes:        expense?.notes       || '',
-    paidByUserId: expense?.user?.id    || currentUser?.id || '',
     splitAmongAll: true,
   });
+  const [payers, setPayers] = useState(buildInitialPayers);
+
+  // Keep payer amounts in sync when total amount changes and only one payer
+  useEffect(() => {
+    if (payers.length === 1) {
+      setPayers(prev => [{ ...prev[0], amount: form.amount?.toString() || '' }]);
+    }
+  }, [form.amount]);
+
+  const addPayer = (user) => {
+    if (payers.find(p => p.userId === user.id)) return;
+    setPayers(prev => [...prev, { userId: user.id, name: user.name, amount: '' }]);
+  };
+
+  const removePayer = (userId) => {
+    if (payers.length <= 1) return;
+    setPayers(prev => prev.filter(p => p.userId !== userId));
+  };
+
+  const updatePayerAmount = (userId, amount) => {
+    setPayers(prev => prev.map(p => p.userId === userId ? { ...p, amount } : p));
+  };
+
+  const totalPayerAmount = payers.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+  const expenseTotal = parseFloat(form.amount) || 0;
+  const payerMismatch = payers.length > 1 && Math.abs(totalPayerAmount - expenseTotal) > 0.01;
 
   const submit = async () => {
     if (!form.amount || !form.description) return toast.error('Amount and description are required');
+    if (payerMismatch) return toast.error(`Payer amounts must sum to ${expenseTotal.toFixed(2)}`);
+
+    // Validate single payer fallback
+    const validPayers = payers.filter(p => p.userId);
+    if (validPayers.length === 0) return toast.error('At least one payer is required');
+
+    // If only one payer, use single amount
+    const paidByUsers = validPayers.map(p => ({
+      userId: p.userId,
+      amount: parseFloat(p.amount) || expenseTotal
+    }));
+
     setLoading(true);
-    try { await onSave({ ...form, amount: parseFloat(form.amount) }); onClose(); }
-    catch (err) { toast.error(err.response?.data?.message || 'Failed to save'); }
-    finally { setLoading(false); }
+    try {
+      await onSave({
+        ...form,
+        amount: parseFloat(form.amount),
+        paidByUsers,
+        paidByUserId: validPayers[0].userId, // backwards compat
+      });
+      onClose();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -163,17 +234,75 @@ const ExpenseModal = ({ budget, participants, currentUser, expense, onClose, onS
               </div>
             </div>
 
-            {participants.length > 1 && (
+            {/* Multi-payer section */}
+            {participants.length > 0 && (
               <div>
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-1.5 block">Paid By</label>
-                <select value={form.paidByUserId} onChange={e => setForm(f => ({ ...f, paidByUserId: e.target.value }))}
-                  className="w-full px-4 py-3 bg-gray-50 rounded-xl border-2 border-transparent focus:border-violet-400 focus:bg-white outline-none text-sm font-medium transition cursor-pointer">
-                  {participants.map(p => (
-                    <option key={p.userId} value={p.userId}>
-                      {p.user?.name}{p.userId === currentUser?.id ? ' (You)' : ''}
-                    </option>
+                <label className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-1.5 block">
+                  Paid By {payers.length > 1 ? `(${payers.length} people)` : ''}
+                </label>
+
+                <div className="space-y-2 mb-2">
+                  {payers.map((payer, idx) => (
+                    <div key={payer.userId} className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-gray-800 truncate">
+                          {payer.name}{payer.userId === currentUser?.id ? ' (You)' : ''}
+                        </p>
+                      </div>
+                      {payers.length > 1 ? (
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={payer.amount}
+                          onChange={e => updatePayerAmount(payer.userId, e.target.value)}
+                          placeholder="Amount"
+                          className="w-24 px-2 py-1.5 bg-white rounded-lg border-2 border-transparent focus:border-violet-400 outline-none text-sm font-bold text-right"
+                        />
+                      ) : (
+                        <span className="text-sm font-bold text-gray-500 pr-1">
+                          {expenseTotal > 0 ? `${s(budget.currency)}${expenseTotal.toFixed(2)}` : 'full amount'}
+                        </span>
+                      )}
+                      {payers.length > 1 && (
+                        <button onClick={() => removePayer(payer.userId)}
+                          className="p-1 text-gray-300 hover:text-rose-400 hover:bg-rose-50 rounded-lg transition-colors flex-shrink-0">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   ))}
-                </select>
+                </div>
+
+                {/* Payer amount validation */}
+                {payers.length > 1 && form.amount && (
+                  <div className={`text-xs px-1 mb-2 font-medium ${payerMismatch ? 'text-rose-500' : 'text-emerald-600'}`}>
+                    {payerMismatch
+                      ? `Payer amounts (${s(budget.currency)}${totalPayerAmount.toFixed(2)}) must equal total (${s(budget.currency)}${expenseTotal.toFixed(2)})`
+                      : `✓ Amounts match`
+                    }
+                  </div>
+                )}
+
+                {/* Add another payer */}
+                {participants.length > 1 && (
+                  <div className="mt-1">
+                    <p className="text-xs text-gray-400 mb-1.5">+ Add another payer</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {participants
+                        .filter(p => !payers.find(pp => pp.userId === p.userId))
+                        .map(p => (
+                          <button key={p.userId} type="button"
+                            onClick={() => addPayer({ id: p.userId, name: p.user?.name || 'Unknown' })}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-lg text-xs font-semibold transition-colors border border-violet-200">
+                            <Plus className="w-3 h-3" />
+                            {p.user?.name}{p.userId === currentUser?.id ? ' (You)' : ''}
+                          </button>
+                        ))
+                      }
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -194,7 +323,7 @@ const ExpenseModal = ({ budget, participants, currentUser, expense, onClose, onS
             </div>
 
             {/* Auto-split toggle */}
-            {participants.length > 1 && !isEdit && (
+            {participants.length > 1 && (
               <label className="flex items-center gap-3 bg-violet-50 border border-violet-100 rounded-xl p-3.5 cursor-pointer">
                 <div className={`w-10 h-6 rounded-full transition-colors flex-shrink-0 ${form.splitAmongAll ? 'bg-violet-500' : 'bg-gray-200'}`}
                   onClick={() => setForm(f => ({ ...f, splitAmongAll: !f.splitAmongAll }))}>
@@ -215,7 +344,7 @@ const ExpenseModal = ({ budget, participants, currentUser, expense, onClose, onS
               className="flex-1 py-3.5 rounded-xl border-2 border-gray-200 text-sm font-bold text-gray-600 hover:bg-gray-50 transition">
               Cancel
             </button>
-            <button type="button" onClick={submit} disabled={loading}
+            <button type="button" onClick={submit} disabled={loading || payerMismatch}
               className="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 text-white text-sm font-bold hover:opacity-90 disabled:opacity-50 transition shadow-lg shadow-violet-200">
               {loading ? 'Saving...' : isEdit ? 'Save Changes' : '+ Add Expense'}
             </button>
@@ -307,7 +436,23 @@ const ExpenseRow = ({ expense, currency, onDelete, onEdit }) => {
           <p className="font-bold text-gray-900 text-sm truncate">{expense.description}</p>
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
             <span className="text-xs text-gray-400">{new Date(expense.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-            {expense.user && <><span className="text-gray-200">·</span><span className="text-xs text-gray-400">paid by {expense.user.name}</span></>}
+            {expense.splits?.length > 0 ? (() => {
+              // Gather unique payers from splits
+              const payerMap = {};
+              expense.splits.forEach(split => {
+                const pid = split.payerId || split.payer?.id;
+                const pname = split.payer?.name;
+                if (pid && pname && !payerMap[pid]) payerMap[pid] = pname;
+              });
+              const payerNames = Object.values(payerMap);
+              if (payerNames.length > 0) return (
+                <><span className="text-gray-200">·</span>
+                <span className="text-xs text-gray-400">paid by {payerNames.join(' & ')}</span></>
+              );
+              return null;
+            })() : expense.user && (
+              <><span className="text-gray-200">·</span><span className="text-xs text-gray-400">paid by {expense.user.name}</span></>
+            )}
             {expense.splits?.length > 0 && (
               <span className="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-full font-semibold">split {expense.splits.length} ways</span>
             )}

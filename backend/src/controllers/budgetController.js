@@ -319,7 +319,6 @@ exports.addExpense = async (req, res) => {
     if (budget.userId !== req.user.id && !isParticipant)
       return res.status(403).json({ status: 'error', message: 'Not authorized' });
 
-    const payerId = paidByUserId || req.user.id;
     const expenseAmount = parseFloat(amount);
 
     const expenseData = {
@@ -334,18 +333,43 @@ exports.addExpense = async (req, res) => {
     if (location?.trim()) expenseData.location = location.trim();
     if (notes?.trim())    expenseData.notes    = notes.trim();
 
+    // Support multiple payers: paidByUsers = [{ userId, amount }]
+    // Fallback to single paidByUserId for backwards compatibility
+    let payerList = [];
+    if (req.body.paidByUsers && Array.isArray(req.body.paidByUsers) && req.body.paidByUsers.length > 0) {
+      payerList = req.body.paidByUsers;
+    } else {
+      payerList = [{ userId: paidByUserId || req.user.id, amount: expenseAmount }];
+    }
+    const payerIdSet = new Set(payerList.map(p => p.userId));
+    // Primary payer = whoever paid the most (used as payerId on each split row)
+    const primaryPayerId = payerList.reduce((a, b) => ((b.amount||0) > (a.amount||0) ? b : a), payerList[0]).userId;
+
+    // One split per participant (debtor) — NOT one per payer×participant
     let splitsData = [];
     if (splitAmongAll && budget.participants.length > 1) {
       const perPerson = Math.floor((expenseAmount / budget.participants.length) * 100) / 100;
       const remainder = parseFloat((expenseAmount - perPerson * budget.participants.length).toFixed(2));
       splitsData = budget.participants.map((p, i) => ({
-        payerId,
+        payerId:  primaryPayerId,
         debtorId: p.userId,
         amount:   i === budget.participants.length - 1 ? perPerson + remainder : perPerson,
         method:   'EQUAL',
-        isPaid:   p.userId === payerId
+        isPaid:   payerIdSet.has(p.userId)  // settled if debtor is also a payer
       }));
     }
+
+    // Auto-record contributions for each payer so Contributions tab shows real data
+    await Promise.all(payerList.map(payer =>
+      prisma.budgetContribution.create({
+        data: {
+          budgetId,
+          userId: payer.userId,
+          amount: parseFloat(payer.amount) || expenseAmount,
+          note: `Paid for: ${description}`
+        }
+      })
+    ));
 
     const expense = await prisma.expense.create({
       data: {
@@ -413,8 +437,11 @@ exports.getExpenses = async (req, res) => {
 exports.updateExpense = async (req, res) => {
   try {
     const { expenseId } = req.params;
-    const expense = await prisma.expense.findUnique({ where: { id: expenseId }, select: { userId: true } });
-    if (!expense || expense.userId !== req.user.id)
+    const existingExpense = await prisma.expense.findUnique({
+      where: { id: expenseId },
+      include: { budget: { include: { participants: true } } }
+    });
+    if (!existingExpense || existingExpense.userId !== req.user.id)
       return res.status(403).json({ status: 'error', message: 'Not authorized' });
 
     const allowed = ['category', 'amount', 'currency', 'description', 'date', 'location', 'notes'];
@@ -425,12 +452,95 @@ exports.updateExpense = async (req, res) => {
     if (data.location !== undefined && !data.location?.trim()) data.location = null;
     if (data.notes    !== undefined && !data.notes?.trim())    data.notes    = null;
 
+    // Rebuild splits if payers or splitAmongAll changed
+    const { paidByUsers, paidByUserId, splitAmongAll } = req.body;
+    const expenseAmount = data.amount ?? existingExpense.amount;
+    const participants  = existingExpense.budget.participants;
+
     const updated = await prisma.expense.update({
       where: { id: expenseId },
       data,
-      include: { user: { select: { id: true, name: true, profileImage: true } } }
+      include: {
+        user:   { select: { id: true, name: true, profileImage: true } },
+        splits: {
+          include: {
+            payer:  { select: { id: true, name: true, profileImage: true } },
+            debtor: { select: { id: true, name: true, profileImage: true } }
+          }
+        }
+      }
     });
-    res.json({ status: 'success', data: { expense: updated } });
+
+    // Rebuild splits when payer info is provided
+    if ((paidByUsers !== undefined || paidByUserId !== undefined) && participants.length > 1) {
+      // Determine new payer list
+      let payerList = [];
+      if (paidByUsers && Array.isArray(paidByUsers) && paidByUsers.length > 0) {
+        payerList = paidByUsers;
+      } else if (paidByUserId) {
+        payerList = [{ userId: paidByUserId, amount: expenseAmount }];
+      }
+
+      if (payerList.length > 0) {
+        // Delete ALL old splits first — this is what prevents the 8-way doubling
+        await prisma.expenseSplit.deleteMany({ where: { expenseId } });
+
+        if (splitAmongAll !== false) {
+          const perPerson = Math.floor((expenseAmount / participants.length) * 100) / 100;
+          const remainder = parseFloat((expenseAmount - perPerson * participants.length).toFixed(2));
+          const payerIdSet = new Set(payerList.map(p => p.userId));
+          const primaryPayerId = payerList.reduce((a, b) => ((b.amount||0) > (a.amount||0) ? b : a), payerList[0]).userId;
+
+          // One split per participant only — fixes the N×M doubling bug
+          const splitsData = participants.map((p, i) => ({
+            expenseId,
+            payerId:  primaryPayerId,
+            debtorId: p.userId,
+            amount:   i === participants.length - 1 ? perPerson + remainder : perPerson,
+            method:   'EQUAL',
+            isPaid:   payerIdSet.has(p.userId)
+          }));
+
+          if (splitsData.length > 0) {
+            await prisma.expenseSplit.createMany({ data: splitsData });
+          }
+        }
+
+        // Remove old auto-contributions tied to this expense, then re-record
+        await prisma.budgetContribution.deleteMany({
+          where: {
+            budgetId: existingExpense.budgetId,
+            note: { startsWith: 'Paid for: ' + existingExpense.description }
+          }
+        });
+        await Promise.all(payerList.map(payer =>
+          prisma.budgetContribution.create({
+            data: {
+              budgetId: existingExpense.budgetId,
+              userId: payer.userId,
+              amount: parseFloat(payer.amount) || expenseAmount,
+              note: `Paid for: ${data.description || existingExpense.description}`
+            }
+          })
+        ));
+      }
+    }
+
+    // Re-fetch with fresh splits
+    const final = await prisma.expense.findUnique({
+      where: { id: expenseId },
+      include: {
+        user:   { select: { id: true, name: true, profileImage: true } },
+        splits: {
+          include: {
+            payer:  { select: { id: true, name: true, profileImage: true } },
+            debtor: { select: { id: true, name: true, profileImage: true } }
+          }
+        }
+      }
+    });
+    const normalized = { ...final, splits: final.splits.map(s => ({ ...s, user: s.debtor })) };
+    res.json({ status: 'success', data: { expense: normalized } });
   } catch (error) {
     console.error('updateExpense:', error);
     res.status(500).json({ status: 'error', message: error.message });
