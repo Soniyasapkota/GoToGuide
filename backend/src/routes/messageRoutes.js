@@ -19,11 +19,17 @@ router.post('/', authenticate, async (req, res) => {
     const { receiverId, content } = req.body;
  
     if (!receiverId || !content) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Receiver and message content are required'
-      });
-    }
+  return res.status(400).json({
+    status: 'error',
+    message: 'Receiver and message content are required'
+  });
+}
+if (typeof content !== 'string' || content.trim().length === 0 || content.length > 2000) {
+  return res.status(400).json({
+    status: 'error',
+    message: 'Message must be between 1 and 2000 characters'
+  });
+}
  
     const receiver = await prisma.user.findUnique({
       where: { id: receiverId }
@@ -53,7 +59,7 @@ router.post('/', authenticate, async (req, res) => {
       }
     });
  
-    // ✅ CREATE NOTIFICATION
+    // CREATE NOTIFICATION
     try {
       await createNotification(
         receiverId,

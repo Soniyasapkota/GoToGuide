@@ -1,172 +1,154 @@
-// backend/src/config/socket.js
-
 const socketIo = require('socket.io');
+const { verifyAccessToken } = require('../utils/jwtutils');
 
 let io;
 
 const initializeSocket = (server) => {
   io = socketIo(server, {
     cors: {
-      origin: [
-        'http://localhost:3000',
-        'http://localhost:5173',
-        'http://localhost:5174'
-      ],
+      origin: process.env.NODE_ENV === 'production'
+        ? [process.env.FRONTEND_URL || 'https://yourdomain.com']
+        : ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174'],
       methods: ['GET', 'POST'],
       credentials: true
     }
   });
 
+  // ── JWT auth middleware — verify token before any event ─────────────────
+  io.use((socket, next) => {
+    const token = socket.handshake.auth?.token;
+    if (!token) {
+      // Allow connection without token for now (frontend sends token after connect)
+      // but mark socket as unauthenticated
+      socket.authenticated = false;
+      return next();
+    }
+    try {
+      const decoded = verifyAccessToken(token);
+      socket.userId   = decoded.userId;
+      socket.userRole = decoded.role;
+      socket.authenticated = true;
+      next();
+    } catch {
+      socket.authenticated = false;
+      next();
+    }
+  });
+
   io.on('connection', (socket) => {
-    console.log('New client connected:', socket.id);
 
-    /* =====================================================
-       USER CONNECTION
-    ===================================================== */
-
+    // ── USER CONNECTION ──────────────────────────────────────────────────
     socket.on('user:join', (userId) => {
-      socket.userId = userId;
-
-      // Join personal room
-      socket.join(`user:${userId}`);
-
-      console.log(`User ${userId} joined`);
-      socket.emit('user:connected', { userId });
+      // If JWT auth set the userId, trust that — otherwise use what client sends
+      const verifiedId = socket.userId || userId;
+      socket.userId = verifiedId;
+      socket.join(`user:${verifiedId}`);
+      socket.emit('user:connected', { userId: verifiedId });
     });
 
-    /* =====================================================
-       PRIVATE MESSAGING (1–1 CHAT)
-    ===================================================== */
-
+    // ── PRIVATE MESSAGING ────────────────────────────────────────────────
     socket.on('message:send', (data) => {
       const { receiverId, message } = data;
-
-      // Send to receiver room
+      if (!receiverId || !message) return;
       io.to(`user:${receiverId}`).emit('message:receive', message);
-
-      // Confirm to sender
       socket.emit('message:sent', message);
     });
 
     socket.on('typing:start', ({ receiverId, senderName }) => {
+      if (!receiverId) return;
       socket.to(`user:${receiverId}`).emit('typing:show', { senderName });
     });
 
     socket.on('typing:stop', ({ receiverId }) => {
+      if (!receiverId) return;
       socket.to(`user:${receiverId}`).emit('typing:hide');
     });
 
     socket.on('messages:read', ({ senderId, conversationId }) => {
-      io.to(`user:${senderId}`).emit('messages:read-confirmed', {
-        conversationId
-      });
+      if (!senderId) return;
+      io.to(`user:${senderId}`).emit('messages:read-confirmed', { conversationId });
     });
 
-    /* =====================================================
-       GROUP CHAT (TRAVEL GROUPS)
-    ===================================================== */
-
+    // ── GROUP CHAT ───────────────────────────────────────────────────────
     socket.on('group:join', (groupId) => {
+      if (!groupId) return;
       socket.join(`group:${groupId}`);
-      console.log(`Socket ${socket.id} joined group ${groupId}`);
     });
 
     socket.on('group:leave', (groupId) => {
+      if (!groupId) return;
       socket.leave(`group:${groupId}`);
     });
 
-    socket.on('group:message', ({ groupId, senderId, content }) => {
+    socket.on('group:message', ({ groupId, content }) => {
+      if (!groupId || !content) return;
+      if (typeof content !== 'string' || content.length > 2000) return;
       io.to(`group:${groupId}`).emit('group:message:new', {
         groupId,
-        senderId,
+        senderId: socket.userId,
         content,
         createdAt: new Date()
       });
     });
 
-    socket.on('group:typing', ({ groupId, userId, userName }) => {
+    socket.on('group:typing', ({ groupId, userName }) => {
+      if (!groupId) return;
       socket.to(`group:${groupId}`).emit('group:typing', {
-        userId,
+        userId: socket.userId,
         userName
       });
     });
 
-    socket.on('group:stop-typing', ({ groupId, userId }) => {
-      socket.to(`group:${groupId}`).emit('group:stop-typing', {
-        userId
-      });
+    socket.on('group:stop-typing', ({ groupId }) => {
+      if (!groupId) return;
+      socket.to(`group:${groupId}`).emit('group:stop-typing', { userId: socket.userId });
     });
 
-    /* =====================================================
-       MESSAGE REQUEST SYSTEM
-    ===================================================== */
-
+    // ── MESSAGE REQUESTS ─────────────────────────────────────────────────
     socket.on('message-request:send', ({ receiverId, request }) => {
-      io.to(`user:${receiverId}`).emit(
-        'message-request:receive',
-        request
-      );
+      if (!receiverId) return;
+      io.to(`user:${receiverId}`).emit('message-request:receive', request);
     });
 
     socket.on('message-request:accept', ({ senderId, acceptance }) => {
-      io.to(`user:${senderId}`).emit(
-        'message-request:accepted',
-        acceptance
-      );
+      if (!senderId) return;
+      io.to(`user:${senderId}`).emit('message-request:accepted', acceptance);
     });
 
     socket.on('message-request:reject', ({ senderId, rejection }) => {
-      io.to(`user:${senderId}`).emit(
-        'message-request:rejected',
-        rejection
-      );
+      if (!senderId) return;
+      io.to(`user:${senderId}`).emit('message-request:rejected', rejection);
     });
 
-    /* =====================================================
-       LOCATION SHARING
-    ===================================================== */
-
+    // ── LOCATION SHARING ─────────────────────────────────────────────────
     socket.on('location:share', ({ receiverId, location }) => {
+      if (!receiverId || !location) return;
       io.to(`user:${receiverId}`).emit('location:receive', location);
     });
 
-    socket.on('location:start-tracking', ({ receiverId, userId }) => {
-      io.to(`user:${receiverId}`).emit(
-        'location:tracking-started',
-        { userId }
-      );
+    socket.on('location:start-tracking', ({ receiverId }) => {
+      if (!receiverId) return;
+      io.to(`user:${receiverId}`).emit('location:tracking-started', { userId: socket.userId });
     });
 
     socket.on('location:update', ({ receiverId, location }) => {
-      io.to(`user:${receiverId}`).emit(
-        'location:updated',
-        location
-      );
+      if (!receiverId || !location) return;
+      io.to(`user:${receiverId}`).emit('location:updated', location);
     });
 
-    socket.on('location:stop-tracking', ({ receiverId, userId }) => {
-      io.to(`user:${receiverId}`).emit(
-        'location:tracking-stopped',
-        { userId }
-      );
+    socket.on('location:stop-tracking', ({ receiverId }) => {
+      if (!receiverId) return;
+      io.to(`user:${receiverId}`).emit('location:tracking-stopped', { userId: socket.userId });
     });
 
-    /* =====================================================
-       DISCONNECT
-    ===================================================== */
-
-    socket.on('disconnect', () => {
-      console.log('Client disconnected:', socket.id);
-    });
+    socket.on('disconnect', () => {});
   });
 
   return io;
 };
 
 const getIO = () => {
-  if (!io) {
-    throw new Error('Socket.io not initialized');
-  }
+  if (!io) throw new Error('Socket.io not initialized');
   return io;
 };
 
