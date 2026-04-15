@@ -1,5 +1,3 @@
-// frontend/src/components/LocationSharingModal.jsx - NEW FILE
-
 import { useState, useEffect, useRef } from 'react';
 import { X, Navigation, Radio, MapPin as MapPinIcon, Loader } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
@@ -50,6 +48,17 @@ const LocationSharingModal = ({
     };
   }, []);
 
+  const handleStopLiveTracking = () => {
+    if (trackingInterval) {
+      clearInterval(trackingInterval);
+      setTrackingInterval(null);
+    }
+    setIsMyTrackingActive(false);
+    setMyLocation(null);
+    stopLiveTracking(partnerId, 'me');
+    toast.success('Live location tracking stopped');
+  };
+
   const handleStartLiveTracking = () => {
     if (!navigator.geolocation) {
       toast.error('Geolocation is not supported');
@@ -71,23 +80,26 @@ const LocationSharingModal = ({
           accuracy: position.coords.accuracy,
           timestamp: new Date().toISOString()
         };
-        
         setMyLocation(initialLocation);
         updateLiveLocation(partnerId, initialLocation);
       },
       (error) => {
-        console.error('Initial location error:', error);
-        toast.error('Unable to get location');
-        handleStopLiveTracking();
+        console.warn('Initial location error:', error.message);
+        // Only stop tracking if permission is denied
+        if (error.code === 1) {
+          toast.error('Location permission denied - cannot track');
+          handleStopLiveTracking();
+        }
+        // For timeout or unavailable, stay in tracking mode and wait for interval
       },
       {
-        enableHighAccuracy: true,
+        enableHighAccuracy: false,
         timeout: 10000,
-        maximumAge: 0
+        maximumAge: 5000
       }
     );
 
-    // Update location every 3 seconds
+    // Update location every 5 seconds
     const interval = setInterval(() => {
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -99,35 +111,30 @@ const LocationSharingModal = ({
             accuracy: position.coords.accuracy,
             timestamp: new Date().toISOString()
           };
-
           setMyLocation(locationData);
           updateLiveLocation(partnerId, locationData);
         },
         (error) => {
-          console.error('Location error:', error);
-          handleStopLiveTracking();
+          // Silently skip on timeout - don't stop tracking
+          if (error.code === 3) {
+            console.warn('Location update skipped - timeout');
+            return;
+          }
+          // Only stop on permission denied
+          if (error.code === 1) {
+            toast.error('Location permission denied');
+            handleStopLiveTracking();
+          }
         },
         {
-          enableHighAccuracy: true,
-          timeout: 5000,
-          maximumAge: 0
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 5000
         }
       );
-    }, 3000);
+    }, 5000);
 
     setTrackingInterval(interval);
-  };
-
-  const handleStopLiveTracking = () => {
-    if (trackingInterval) {
-      clearInterval(trackingInterval);
-      setTrackingInterval(null);
-    }
-
-    setIsMyTrackingActive(false);
-    setMyLocation(null);
-    stopLiveTracking(partnerId, 'me');
-    toast.success('Live location tracking stopped');
   };
 
   const handleShareOnce = () => {
@@ -148,20 +155,23 @@ const LocationSharingModal = ({
           accuracy: position.coords.accuracy,
           timestamp: new Date().toISOString()
         };
-
         shareSocketLocation(partnerId, locationData);
         toast.success('Location shared!');
         setSharingOnce(false);
       },
       (error) => {
-        console.error('Geolocation error:', error);
-        toast.error('Unable to get your location');
+        console.warn('Share once error:', error.message);
+        if (error.code === 1) {
+          toast.error('Location permission denied');
+        } else {
+          toast.error('Unable to get your location - try again');
+        }
         setSharingOnce(false);
       },
       {
-        enableHighAccuracy: true,
+        enableHighAccuracy: false,
         timeout: 10000,
-        maximumAge: 0
+        maximumAge: 5000
       }
     );
   };
@@ -265,15 +275,13 @@ const LocationSharingModal = ({
 
           {/* Map */}
           {(myLocation || partnerLocation) && (
-            <div>
-              <LiveLocationMap
-                myLocation={myLocation}
-                partnerLocation={partnerLocation}
-                myName={myName}
-                partnerName={partnerName}
-                myRole={myRole}
-              />
-            </div>
+            <LiveLocationMap
+              myLocation={myLocation}
+              partnerLocation={partnerLocation}
+              myName={myName}
+              partnerName={partnerName}
+              myRole={myRole}
+            />
           )}
 
           {/* No Active Tracking Message */}
@@ -292,7 +300,7 @@ const LocationSharingModal = ({
             <h4 className="font-semibold text-blue-900 mb-2">How it works:</h4>
             <ul className="text-sm text-blue-800 space-y-1">
               <li>• <strong>Share Once:</strong> Send your current location one time</li>
-              <li>• <strong>Live Tracking:</strong> Continuously share your location (updates every 3 seconds)</li>
+              <li>• <strong>Live Tracking:</strong> Continuously share your location (updates every 5 seconds)</li>
               <li>• <strong>Privacy:</strong> Location sharing stops when you close this window or click "Stop"</li>
               <li>• <strong>Battery:</strong> Live tracking uses more battery - stop when not needed</li>
             </ul>

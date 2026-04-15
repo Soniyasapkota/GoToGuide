@@ -15,7 +15,10 @@ import GuideDashboard from './pages/GuideDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import LandingPage from './pages/LandingPage';
 import TripPlanner from './pages/TripPlanner';
+import MyTrips from './pages/MyTrips';
 
+
+import KhaltiCallback from './pages/KhaltiCallback';
 // Tour Components
 import TourList from './components/tourist/TourList';
 import TourDetail from './components/tourist/TourDetail';
@@ -41,31 +44,20 @@ import GuideBookings from './pages/GuideBookings';
 import GuideEarnings from './pages/GuideEarnings';
 import AdminRevenue from './pages/AdminRevenue';
 
-// OLD Travel Buddy (Keep for now - will redirect to new system)
-//import TravelBuddyDashboard from './components/travelBuddy/TravelBuddyDashboard';
-//import BuddyRequests from './components/travelBuddy/BuddyRequests';
 
-// OLD Social Feed (Keep for now)
-//import SocialFeed from './components/social/SocialFeed';
+import GuideReviews from './pages/GuideReviews';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import Termsofservice from './pages/Termsofservice';
+import Privacypolicy from './pages/Privacypolicy';
 
-// NEW SOCIAL SYSTEM IMPORTS 
-import SocialHub from './components/social/SocialHub';
-import SocialProfile from './components/social/SocialProfile';
-import MessagesPage from './components/social/MessagesPage';
-
-
-
-
-
-
-
-// ════════════════════════════════════════════════
-// NEW BUDGET IMPORTS (Add these)
-// ════════════════════════════════════════════════
+// Budget Components
 import BudgetDashboard from './components/budget/BudgetDashboard';
 import BudgetDetail from './components/budget/BudgetDetail';
 import AddExpense from './components/budget/AddExpense';
 import CreateBudget from './components/budget/CreateBudget';
+
+import TouristRefunds from './pages/TouristRefunds';
 
 function App() {
   return (
@@ -75,29 +67,37 @@ function App() {
           <Toaster position="top-right" />
           <Routes>
             {/* ═══════════════════════════════════════ */}
-            {/* PUBLIC ROUTES (Keep all existing)       */}
+            {/* PUBLIC ROUTES                           */}
             {/* ═══════════════════════════════════════ */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/get-started" element={<GetStarted />} />
             <Route path="/register/:role" element={<Register />} />
             <Route path="/login" element={<Login />} />
             <Route path="/verify-email/:token" element={<VerifyEmail />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password/:token" element={<ResetPassword />} />
+            <Route path="/terms" element={<Termsofservice />} />
+            <Route path="/privacy" element={<Privacypolicy />} />
 
             {/* Tour Routes - Public */}
             <Route path="/tours" element={<TourList />} />
             <Route path="/tours/:tourId" element={<TourDetail />} />
 
-            {/* Public Guide Profile */}
+            {/* ═══════════════════════════════════════ */}
+            {/* MESSAGING ROUTES                        */}
+            {/* ═══════════════════════════════════════ */}
+
+            {/* Tourist conversation list */}
             <Route
-              path="/guide/public/:guideId"
+              path="/messages"
               element={
                 <ProtectedRoute role="TOURIST">
-                  <PublicGuideProfile />
+                  <TouristMessages />
                 </ProtectedRoute>
               }
             />
 
-            {/* Messages/Chat Page */}
+            {/* Individual chat — shared by both tourist and guide */}
             <Route
               path="/messages/:userId"
               element={
@@ -107,12 +107,28 @@ function App() {
               }
             />
 
-            {/* Guide Message Requests */}
+            {/* Guide request inbox */}
             <Route
               path="/guide/message-requests"
               element={
                 <ProtectedRoute role="GUIDE">
                   <GuideMessageRequests />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Legacy redirect — old route /tourist/messages → new /messages */}
+            <Route
+              path="/tourist/messages"
+              element={<Navigate to="/messages" replace />}
+            />
+
+            {/* Public Guide Profile */}
+            <Route
+              path="/guide/public/:guideId"
+              element={
+                <ProtectedRoute role="TOURIST">
+                  <PublicGuideProfile />
                 </ProtectedRoute>
               }
             />
@@ -128,7 +144,7 @@ function App() {
             />
 
             {/* ═══════════════════════════════════════ */}
-            {/* TOURIST ROUTES (Keep all existing)      */}
+            {/* TOURIST ROUTES                          */}
             {/* ═══════════════════════════════════════ */}
             <Route
               path="/tourist/dashboard"
@@ -167,15 +183,6 @@ function App() {
             />
 
             <Route
-              path="/tourist/messages"
-              element={
-                <ProtectedRoute role="TOURIST">
-                  <TouristMessages />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
               path="/trip-planner"
               element={
                 <ProtectedRoute role="TOURIST">
@@ -184,8 +191,17 @@ function App() {
               }
             />
 
+            <Route
+              path="/tourist/my-trips"
+              element={
+                <ProtectedRoute role="TOURIST">
+                  <MyTrips />
+                </ProtectedRoute>
+              }
+            />
+
             {/* ═══════════════════════════════════════ */}
-            {/* GUIDE ROUTES (Keep all existing)        */}
+            {/* GUIDE ROUTES                            */}
             {/* ═══════════════════════════════════════ */}
             <Route
               path="/guide/dashboard"
@@ -250,8 +266,17 @@ function App() {
               }
             />
 
+            <Route
+              path="/guide/reviews"
+              element={
+                <ProtectedRoute role="GUIDE">
+                  <GuideReviews />
+                </ProtectedRoute>
+              }
+            />
+
             {/* ═══════════════════════════════════════ */}
-            {/* ADMIN ROUTES (Keep all existing)        */}
+            {/* ADMIN ROUTES                            */}
             {/* ═══════════════════════════════════════ */}
             <Route
               path="/admin/dashboard"
@@ -289,56 +314,8 @@ function App() {
               }
             />
 
-        
-
             {/* ═══════════════════════════════════════ */}
-            {/* NEW SOCIAL SYSTEM (Add these routes)    */}
-            {/* ═══════════════════════════════════════ */}
-            <Route
-              path="/social"
-              element={
-                <ProtectedRoute role="TOURIST">
-                  <SocialHub />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="/social/profile/:userId"
-              element={
-                <ProtectedRoute role="TOURIST">
-                  <SocialProfile />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="/social/messages"
-              element={
-                <ProtectedRoute role="TOURIST">
-                  <MessagesPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="/social/messages/:userId"
-              element={
-                <ProtectedRoute role="TOURIST">
-                  <MessagesPage />
-                </ProtectedRoute>
-              }
-            />
-
-          
-
-
-           
-
-            
-
-            {/* ═══════════════════════════════════════ */}
-            {/* NEW BUDGET ROUTES (Add these)           */}
+            {/* BUDGET ROUTES                           */}
             {/* ═══════════════════════════════════════ */}
             <Route
               path="/budgets"
@@ -376,8 +353,25 @@ function App() {
               }
             />
 
+            <Route
+              path="/payment/khalti/callback"
+              element={
+                <ProtectedRoute role="TOURIST">
+                  <KhaltiCallback />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+            path="/tourist/refunds"
+            element={
+              <ProtectedRoute role="TOURIST">
+                <TouristRefunds />
+              </ProtectedRoute>
+            }
+          />
+
             {/* ═══════════════════════════════════════ */}
-            {/* FALLBACK                                 */}
+            {/* FALLBACK                                */}
             {/* ═══════════════════════════════════════ */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
