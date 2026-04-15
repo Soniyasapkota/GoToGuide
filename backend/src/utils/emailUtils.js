@@ -16,9 +16,9 @@ const transporter = nodemailer.createTransport({
 const verifyEmailConfig = async () => {
   try {
     await transporter.verify();
-    console.log('✅ Email server is ready to send messages');
+    console.log('Email server is ready to send messages');
   } catch (error) {
-    console.error('❌ Email configuration error:', error);
+    console.error('Email configuration error:', error);
   }
 };
 
@@ -446,6 +446,62 @@ const sendTourRejectionEmail = async (email, guideName, tourTitle, reason, tourI
   }
 };
 
+const sendPasswordResetEmail = async (email, name, token) => {
+  const resetUrl = `${process.env.FRONTEND_URL}/reset-password/${token}`;
+
+  const mailOptions = {
+    from: `"TourNepal Support" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: 'Reset Your Password',
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #ea580c;">Password Reset Request</h2>
+        <p>Hi ${name},</p>
+        <p>We received a request to reset your password. Click the button below to choose a new password:</p>
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${resetUrl}" style="background-color: #ea580c; color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">
+            Reset Password
+          </a>
+        </div>
+        <p style="color: #666; font-size: 14px;">This link expires in <strong>1 hour</strong>.</p>
+        <p style="color: #666; font-size: 14px;">If you did not request a password reset, please ignore this email — your password will remain unchanged.</p>
+        <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
+        <p style="color: #999; font-size: 12px;">TourNepal — connecting travelers with local guides</p>
+      </div>
+    `
+  };
+
+  await transporter.sendMail(mailOptions);
+};
+
+const sendAccountLockedEmail = async (email, name, minutes) => {
+  const mailOptions = {
+    from: `"GoToGuide Security" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: '⚠️ Account Temporarily Locked — GoToGuide',
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #dc2626;">Account Temporarily Locked</h2>
+        <p>Hi ${name},</p>
+        <p>Your GoToGuide account has been temporarily locked because there were <strong>5 failed login attempts</strong>.</p>
+        <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 16px; margin: 20px 0;">
+          <p style="margin: 0; color: #991b1b; font-weight: bold;">Account locked for ${minutes} minutes.</p>
+          <p style="margin: 8px 0 0; color: #b91c1c; font-size: 14px;">You can try again after the lockout period expires.</p>
+        </div>
+        <p>If this wasn't you, your account may be under attack. We recommend:</p>
+        <ul style="color: #374151;">
+          <li>Resetting your password immediately after the lockout expires</li>
+          <li>Using a strong, unique password</li>
+          <li>Contacting support at support@gotoguide.com if you need help</li>
+        </ul>
+        <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
+        <p style="color: #999; font-size: 12px;">GoToGuide Security Team</p>
+      </div>
+    `
+  };
+  await transporter.sendMail(mailOptions);
+};
+
 module.exports = {
   verifyEmailConfig,
   generateVerificationToken,
@@ -456,5 +512,7 @@ module.exports = {
   sendGuideRejectionEmail,
   sendDocumentSubmissionConfirmation,
   sendTourApprovalEmail,
-  sendTourRejectionEmail
+  sendTourRejectionEmail,
+  sendPasswordResetEmail,
+  sendAccountLockedEmail
 };

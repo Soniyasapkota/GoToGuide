@@ -78,7 +78,7 @@ const register = async (req, res) => {
         isGuideVerified: true,
         guideVerificationStatus: true,
 
-        // ✅ ADD ALL TRAVEL FIELDS HERE
+        // ADD ALL TRAVEL FIELDS HERE
         bio: true,
         interests: true,
         travelStyle: true,
