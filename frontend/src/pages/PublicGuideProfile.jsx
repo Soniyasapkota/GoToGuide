@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import axios from '../config/axiosConfig';
 import toast from 'react-hot-toast';
+import { DualPrice } from '../utils/currency';
 
 const PublicGuideProfile = () => {
   const { guideId } = useParams();
@@ -269,7 +270,7 @@ const PublicGuideProfile = () => {
                                 <Clock className="w-3 h-3 mr-1" />
                                 {tour.duration} days
                               </span>
-                              <span className="text-orange-600 font-bold">${tour.price}</span>
+                              <DualPrice usd={tour.price} className="text-orange-600 font-bold text-sm" />
                             </div>
                           </div>
                         </div>

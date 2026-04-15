@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MapPin, Shield, MessageCircle, Users, Star, TrendingUp, Mountain, Compass, Clock, DollarSign, ChevronRight, ArrowRight } from 'lucide-react';
 import axios from '../config/axiosConfig';
-import MountainsBg from '../assets/Mountains.png'; // adjust import path as needed
+import MountainsBg from '../assets/Mountains.png';
+import { DualPrice } from '../utils/currency';
 
 const TourCard = ({ tour }) => {
   const navigate = useNavigate();
@@ -100,11 +101,8 @@ const TourCard = ({ tour }) => {
             </div>
 
             <div className="text-right">
-              <div className="flex items-center justify-end">
-                <DollarSign className="w-5 h-5 text-orange-600" />
-                <span className="text-2xl font-bold text-orange-600">
-                  {parseFloat(tour.price).toFixed(0)}
-                </span>
+              <div className="text-sm font-bold text-orange-600">
+                <DualPrice usd={tour.price} />
               </div>
               <span className="text-xs text-gray-500">per person</span>
             </div>
