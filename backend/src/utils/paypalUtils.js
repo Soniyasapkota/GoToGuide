@@ -48,7 +48,13 @@ async function getPayPalAccessToken() {
 async function sendPayPalPayout(recipientEmail, amountUsd, withdrawalId) {
   const token = await getPayPalAccessToken();
 
-  const batchId = `withdrawal_${withdrawalId}_${Date.now()}`;
+  // sender_batch_id must be unique and <= 64 chars (PayPal hard limit).
+  // We hash the withdrawalId so even long tourist IDs like
+  // "refund_tourist_cm1234567890abcdef_1776142181089" (72 chars) stay safe.
+  // sender_item_id (per-item) has no such limit so we keep the full withdrawalId there.
+  const crypto  = require('crypto');
+  const hash    = crypto.createHash('sha1').update(withdrawalId + Date.now()).digest('hex').slice(0, 16);
+  const batchId = `pb_${hash}`; // 19 chars — always within PayPal's 64-char limit
 
   try {
     const res = await axios.post(
@@ -66,7 +72,7 @@ async function sendPayPalPayout(recipientEmail, amountUsd, withdrawalId) {
             amount: { value: amountUsd.toFixed(2), currency: 'USD' },
             receiver: recipientEmail,
             note: 'GoToGuide earnings withdrawal',
-            sender_item_id: withdrawalId,
+            sender_item_id: withdrawalId.slice(0, 30), // PayPal item ID max 30 chars
           },
         ],
       },
@@ -78,7 +84,7 @@ async function sendPayPalPayout(recipientEmail, amountUsd, withdrawalId) {
       }
     );
 
-    console.log(`✅ PayPal payout initiated: batch_id=${batchId}`, res.data);
+    console.log(`PayPal payout initiated: batch_id=${batchId}`, res.data);
     return res.data; // { batch_header: { payout_batch_id, batch_status }, ... }
   } catch (err) {
     const detail = err?.response?.data;

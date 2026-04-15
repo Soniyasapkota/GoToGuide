@@ -337,12 +337,13 @@ router.post('/tourist-refund-request', authenticate, authorizeRoles('TOURIST'), 
 
     if (method === 'paypal') {
       try {
-        const payoutResult = await sendPayPalPayout(paypalEmail, parsedAmount, `refund_tourist_${touristId}_${Date.now()}`);
+        const payoutResult = await sendPayPalPayout(paypalEmail, parsedAmount, `tourist_refund_${touristId}_${Date.now()}`);
         paypalPayoutId = payoutResult?.batch_header?.payout_batch_id || null;
         initialStatus  = 'APPROVED';
         successMessage = `PayPal refund of $${parsedAmount.toFixed(2)} initiated! It should arrive within minutes in sandbox mode.`;
       } catch (paypalErr) {
-        console.error('[Tourist Refund] ❌ PayPal payout failed:', paypalErr.message);
+        const errDetail = paypalErr?.response?.data || paypalErr.message;
+        console.error('[Tourist Refund] PayPal payout failed:', errDetail);
         console.error('👉 If you see AUTHORIZATION_ERROR or 403: Go to developer.paypal.com → Your App → Features → enable "Payouts"');
         successMessage = `PayPal payout could not be processed automatically (${paypalErr.message}). Your request has been submitted for manual review.`;
       }
@@ -385,6 +386,30 @@ router.post('/tourist-refund-request', authenticate, authorizeRoles('TOURIST'), 
   } catch (error) {
     console.error('Tourist refund withdrawal error:', error);
     res.status(500).json({ status: 'error', message: 'Failed to submit refund withdrawal request' });
+  }
+});
+
+
+// ── DELETE /api/withdrawals/tourist-refund-request/:id ───────────────────────
+// Tourist cancels a PENDING refund withdrawal request
+router.delete('/tourist-refund-request/:id', authenticate, authorizeRoles('TOURIST'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const touristId = req.user.id;
+
+    const withdrawal = await prisma.touristRefundWithdrawal.findUnique({ where: { id } });
+    if (!withdrawal)
+      return res.status(404).json({ status: 'error', message: 'Withdrawal request not found' });
+    if (withdrawal.touristId !== touristId)
+      return res.status(403).json({ status: 'error', message: 'Not authorized' });
+    if (withdrawal.status !== 'PENDING')
+      return res.status(400).json({ status: 'error', message: 'Only PENDING requests can be cancelled' });
+
+    await prisma.touristRefundWithdrawal.delete({ where: { id } });
+    res.json({ status: 'success', message: 'Withdrawal request cancelled' });
+  } catch (error) {
+    console.error('Delete tourist withdrawal error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to cancel withdrawal request' });
   }
 });
 
