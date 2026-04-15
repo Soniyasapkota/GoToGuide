@@ -179,7 +179,6 @@ const getTourById = async (req, res) => {
           },
           orderBy: { createdAt: 'desc' }
         },
-        // ✅ FIX: include bookings per slot so we can compute real currentBookings
         availability: {
           include: {
             bookings: {
@@ -207,7 +206,7 @@ const getTourById = async (req, res) => {
       ? tour.reviews.reduce((sum, r) => sum + r.rating, 0) / tour.reviews.length
       : 0;
 
-    // ✅ Map availability to include currentBookings and spotsLeft per slot
+    // Map availability to include currentBookings and spotsLeft per slot
     const availabilityWithCounts = tour.availability.map(slot => {
       const currentBookings = slot.bookings.reduce((sum, b) => sum + b.numberOfPeople, 0);
       const spotsLeft       = Math.max(0, slot.maxBookings - currentBookings);
@@ -356,10 +355,8 @@ const updateTour = async (req, res) => {
     if (mapData)    updateData.mapData    = typeof mapData    === 'string' ? JSON.parse(mapData)    : mapData;
     if (images)     updateData.images     = typeof images     === 'string' ? JSON.parse(images)     : images;
 
-    if (existingTour.isVerified && req.user.role !== 'ADMIN' && hasMajorChanges) {
-      updateData.isVerified = false;
-      updateData.verificationStatus = 'PENDING';
-    }
+    // Edits by guides no longer trigger re-verification.
+    // Only NEW tours require admin approval. Existing approved tours stay visible after edits.
 
     if (availability) {
       const parsedAvailability = typeof availability === 'string' ? JSON.parse(availability) : availability;
@@ -406,12 +403,9 @@ const updateTour = async (req, res) => {
       }
     });
 
-    const needsReverification = existingTour.isVerified && req.user.role !== 'ADMIN' && hasMajorChanges;
     res.json({
       status: 'success',
-      message: needsReverification
-        ? 'Tour updated! Major changes require admin re-verification.'
-        : availabilityOnly ? 'Availability slots updated successfully!' : 'Tour updated successfully!',
+      message: availabilityOnly ? 'Availability slots updated successfully!' : 'Tour updated successfully!',
       data: { tour: updatedTour }
     });
   } catch (error) {

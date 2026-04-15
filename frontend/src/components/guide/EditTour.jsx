@@ -57,16 +57,12 @@ const EditTour = () => {
       const response = await axios.get(`/api/tours/${tourId}`);
       const tour = response.data.data.tour;
       
-      console.log('Fetched tour:', tour);
-      
-      // Check if user owns this tour
       if (tour.guide.id !== user.id) {
         toast.error('You do not have permission to edit this tour');
         navigate('/guide/my-tours');
         return;
       }
 
-      // Block major edits if there are confirmed or pending bookings
       const activeBookings = tour.bookings?.some(
         b => b.status === 'CONFIRMED' || b.status === 'PENDING'
       );
@@ -326,12 +322,9 @@ const EditTour = () => {
         }))
       };
 
-      console.log('Submitting update:', updateData);
-
       const response = await axios.put(`/api/tours/${tourId}`, updateData);
       
-      console.log('Update response:', response.data);
-      toast.success('Tour updated successfully! It will need admin re-verification.');
+      toast.success(response.data.message || 'Tour updated successfully!');
       navigate('/guide/my-tours');
     } catch (error) {
       console.error('Update tour error:', error);
@@ -358,20 +351,15 @@ const EditTour = () => {
     <Layout>
       <div className="min-h-screen bg-gradient-to-br from-orange-50 to-amber-50 py-8">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+
           {/* Warning Banner */}
-          {hasActiveBookings ? (
+          {hasActiveBookings && (
             <div className="bg-red-50 border-2 border-red-300 rounded-xl p-4 mb-6">
               <p className="text-sm text-red-800 font-semibold mb-1">
                 🔒 Tour details are locked — active bookings exist
               </p>
               <p className="text-sm text-red-700">
                 Customers have confirmed or pending bookings on this tour. To protect them, major details (title, price, description, itinerary, etc.) cannot be edited. You can still add or manage availability slots below.
-              </p>
-            </div>
-          ) : (
-            <div className="bg-yellow-50 border-2 border-yellow-200 rounded-xl p-4 mb-6">
-              <p className="text-sm text-yellow-800 font-medium">
-                ⚠️ Note: Updating major tour details will reset verification status to "Pending" and require admin re-approval.
               </p>
             </div>
           )}
@@ -390,144 +378,295 @@ const EditTour = () => {
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Major fields locked when active bookings exist */}
             <fieldset disabled={hasActiveBookings} className={hasActiveBookings ? 'opacity-60 pointer-events-none' : ''}>
-            {/* Basic Information */}
-            <div className="bg-white rounded-xl shadow-sm p-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center">
-                <Mountain className="w-5 h-5 mr-2 text-orange-600" />
-                Basic Information
-              </h2>
-              
-              <div className="space-y-4">
-                <div>
+              {/* Basic Information */}
+              <div className="bg-white rounded-xl shadow-sm p-6">
+                <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center">
+                  <Mountain className="w-5 h-5 mr-2 text-orange-600" />
+                  Basic Information
+                </h2>
+                
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Tour Title *
+                    </label>
+                    <input
+                      type="text"
+                      name="title"
+                      value={tourData.title}
+                      onChange={handleInputChange}
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                      placeholder="e.g., Everest Base Camp Trek"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Description *
+                    </label>
+                    <textarea
+                      name="description"
+                      value={tourData.description}
+                      onChange={handleInputChange}
+                      rows="5"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                      placeholder="Describe your tour in detail..."
+                      required
+                    />
+                  </div>
+
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        <Clock className="w-4 h-4 inline mr-1" />
+                        Duration (days) *
+                      </label>
+                      <input
+                        type="number"
+                        name="duration"
+                        value={tourData.duration}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        min="1"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        <DollarSign className="w-4 h-4 inline mr-1" />
+                        Price (USD) *
+                      </label>
+                      <input
+                        type="number"
+                        name="price"
+                        value={tourData.price}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        min="0"
+                        step="0.01"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        <Users className="w-4 h-4 inline mr-1" />
+                        Max Group Size *
+                      </label>
+                      <input
+                        type="number"
+                        name="maxGroupSize"
+                        value={tourData.maxGroupSize}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        min="1"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Difficulty Level *
+                      </label>
+                      <select
+                        name="difficulty"
+                        value={tourData.difficulty}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        required
+                      >
+                        <option value="Easy">Easy</option>
+                        <option value="Moderate">Moderate</option>
+                        <option value="Challenging">Challenging</option>
+                        <option value="Difficult">Difficult</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Location & Map */}
+              <div className="bg-white rounded-xl shadow-sm p-6 mt-6">
+                <h2 className="text-xl font-bold text-gray-900 mb-6">Location & Route Map</h2>
+                
+                <div className="mb-4">
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Tour Title *
+                    Destination Name *
                   </label>
                   <input
                     type="text"
-                    name="title"
-                    value={tourData.title}
+                    name="destination"
+                    value={tourData.destination}
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                    placeholder="e.g., Everest Base Camp Trek"
+                    placeholder="e.g., Pokhara, Everest Region"
                     required
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Description *
-                  </label>
-                  <textarea
-                    name="description"
-                    value={tourData.description}
-                    onChange={handleInputChange}
-                    rows="5"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                    placeholder="Describe your tour in detail..."
-                    required
-                  />
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      <Clock className="w-4 h-4 inline mr-1" />
-                      Duration (days) *
-                    </label>
-                    <input
-                      type="number"
-                      name="duration"
-                      value={tourData.duration}
-                      onChange={handleInputChange}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                      min="1"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      <DollarSign className="w-4 h-4 inline mr-1" />
-                      Price (USD) *
-                    </label>
-                    <input
-                      type="number"
-                      name="price"
-                      value={tourData.price}
-                      onChange={handleInputChange}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                      min="0"
-                      step="0.01"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      <Users className="w-4 h-4 inline mr-1" />
-                      Max Group Size *
-                    </label>
-                    <input
-                      type="number"
-                      name="maxGroupSize"
-                      value={tourData.maxGroupSize}
-                      onChange={handleInputChange}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                      min="1"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Difficulty Level *
-                    </label>
-                    <select
-                      name="difficulty"
-                      value={tourData.difficulty}
-                      onChange={handleInputChange}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                      required
-                    >
-                      <option value="Easy">Easy</option>
-                      <option value="Moderate">Moderate</option>
-                      <option value="Challenging">Challenging</option>
-                      <option value="Difficult">Difficult</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Location & Map */}
-            <div className="bg-white rounded-xl shadow-sm p-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-6">Location & Route Map</h2>
-              
-              <div className="mb-4">
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  Destination Name *
-                </label>
-                <input
-                  type="text"
-                  name="destination"
-                  value={tourData.destination}
-                  onChange={handleInputChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                  placeholder="e.g., Pokhara, Everest Region"
-                  required
+                <TourMapEditor 
+                  onMapDataChange={handleMapDataChange}
+                  initialDestination={tourData.destination}
+                  initialMapData={tourData.mapData}
                 />
               </div>
 
-              <TourMapEditor 
-                onMapDataChange={handleMapDataChange}
-                initialDestination={tourData.destination}
-                initialMapData={tourData.mapData}
-              />
-            </div>
+              {/* Inclusions & Exclusions */}
+              <div className="bg-white rounded-xl shadow-sm p-6 mt-6">
+                <h2 className="text-xl font-bold text-gray-900 mb-6">Inclusions & Exclusions</h2>
 
-            </fieldset>{/* end locked major fields */}
+                <div className="grid md:grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="font-semibold text-gray-900 mb-3">What's Included</h3>
+                    {tourData.inclusions.map((item, index) => (
+                      <div key={index} className="flex gap-2 mb-2">
+                        <input
+                          type="text"
+                          value={item}
+                          onChange={(e) => handleArrayChange('inclusions', index, e.target.value)}
+                          className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                          placeholder="e.g., Accommodation"
+                        />
+                        {tourData.inclusions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeArrayItem('inclusions', index)}
+                            className="text-red-600 hover:text-red-700"
+                          >
+                            <X className="w-5 h-5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => addArrayItem('inclusions')}
+                      className="flex items-center text-orange-600 hover:text-orange-700 font-semibold text-sm mt-2"
+                    >
+                      <Plus className="w-4 h-4 mr-1" />
+                      Add Inclusion
+                    </button>
+                  </div>
 
-            {/* Availability */}
+                  <div>
+                    <h3 className="font-semibold text-gray-900 mb-3">What's Excluded</h3>
+                    {tourData.exclusions.map((item, index) => (
+                      <div key={index} className="flex gap-2 mb-2">
+                        <input
+                          type="text"
+                          value={item}
+                          onChange={(e) => handleArrayChange('exclusions', index, e.target.value)}
+                          className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                          placeholder="e.g., Personal expenses"
+                        />
+                        {tourData.exclusions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeArrayItem('exclusions', index)}
+                            className="text-red-600 hover:text-red-700"
+                          >
+                            <X className="w-5 h-5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => addArrayItem('exclusions')}
+                      className="flex items-center text-orange-600 hover:text-orange-700 font-semibold text-sm mt-2"
+                    >
+                      <Plus className="w-4 h-4 mr-1" />
+                      Add Exclusion
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Itinerary */}
+              <div className="bg-white rounded-xl shadow-sm p-6 mt-6">
+                <h2 className="text-xl font-bold text-gray-900 mb-6">Day-by-Day Itinerary</h2>
+
+                {tourData.itinerary.map((day, dayIndex) => (
+                  <div key={dayIndex} className="border border-gray-200 rounded-lg p-4 mb-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-gray-900">Day {day.day}</h3>
+                      {tourData.itinerary.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeItineraryDay(dayIndex)}
+                          className="text-red-600 hover:text-red-700"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      )}
+                    </div>
+                    
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        value={day.title}
+                        onChange={(e) => handleItineraryChange(dayIndex, 'title', e.target.value)}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        placeholder="Day title (e.g., Arrival in Kathmandu)"
+                      />
+
+                      <textarea
+                        value={day.description}
+                        onChange={(e) => handleItineraryChange(dayIndex, 'description', e.target.value)}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        placeholder="Day description"
+                        rows="2"
+                      />
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Activities</label>
+                        {day.activities.map((activity, actIndex) => (
+                          <div key={actIndex} className="flex gap-2 mb-2">
+                            <input
+                              type="text"
+                              value={activity}
+                              onChange={(e) => handleActivityChange(dayIndex, actIndex, e.target.value)}
+                              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                              placeholder="Activity (e.g., Visit Pashupatinath Temple)"
+                            />
+                            {day.activities.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeActivity(dayIndex, actIndex)}
+                                className="text-red-600 hover:text-red-700"
+                              >
+                                <X className="w-5 h-5" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => addActivity(dayIndex)}
+                          className="flex items-center text-orange-600 hover:text-orange-700 font-semibold text-sm"
+                        >
+                          <Plus className="w-4 h-4 mr-1" />
+                          Add Activity
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={addItineraryDay}
+                  className="flex items-center text-orange-600 hover:text-orange-700 font-semibold"
+                >
+                  <Plus className="w-5 h-5 mr-2" />
+                  Add Day
+                </button>
+              </div>
+            </fieldset>
+
+            {/* Availability — always editable */}
             <div className="bg-white rounded-xl shadow-sm p-6">
               <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center">
                 <Calendar className="w-5 h-5 mr-2 text-orange-600" />
@@ -597,7 +736,7 @@ const EditTour = () => {
               </button>
             </div>
 
-            {/* Images */}
+            {/* Images — always editable */}
             <div className="bg-white rounded-xl shadow-sm p-6">
               <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center">
                 <Upload className="w-5 h-5 mr-2 text-orange-600" />
@@ -657,158 +796,6 @@ const EditTour = () => {
               <p className="text-sm text-gray-500">
                 {tourData.images.length}/10 images. Max file size: 5MB per image.
               </p>
-            </div>
-
-            {/* Inclusions & Exclusions */}
-            <div className="bg-white rounded-xl shadow-sm p-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-6">Inclusions & Exclusions</h2>
-
-              <div className="grid md:grid-cols-2 gap-6">
-                <div>
-                  <h3 className="font-semibold text-gray-900 mb-3">What's Included</h3>
-                  {tourData.inclusions.map((item, index) => (
-                    <div key={index} className="flex gap-2 mb-2">
-                      <input
-                        type="text"
-                        value={item}
-                        onChange={(e) => handleArrayChange('inclusions', index, e.target.value)}
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                        placeholder="e.g., Accommodation"
-                      />
-                      {tourData.inclusions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeArrayItem('inclusions', index)}
-                          className="text-red-600 hover:text-red-700"
-                        >
-                          <X className="w-5 h-5" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => addArrayItem('inclusions')}
-                    className="flex items-center text-orange-600 hover:text-orange-700 font-semibold text-sm mt-2"
-                  >
-                    <Plus className="w-4 h-4 mr-1" />
-                    Add Inclusion
-                  </button>
-                </div>
-
-                <div>
-                  <h3 className="font-semibold text-gray-900 mb-3">What's Excluded</h3>
-                  {tourData.exclusions.map((item, index) => (
-                    <div key={index} className="flex gap-2 mb-2">
-                      <input
-                        type="text"
-                        value={item}
-                        onChange={(e) => handleArrayChange('exclusions', index, e.target.value)}
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                        placeholder="e.g., Personal expenses"
-                      />
-                      {tourData.exclusions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeArrayItem('exclusions', index)}
-                          className="text-red-600 hover:text-red-700"
-                        >
-                          <X className="w-5 h-5" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => addArrayItem('exclusions')}
-                    className="flex items-center text-orange-600 hover:text-orange-700 font-semibold text-sm mt-2"
-                  >
-                    <Plus className="w-4 h-4 mr-1" />
-                    Add Exclusion
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Itinerary */}
-            <div className="bg-white rounded-xl shadow-sm p-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-6">Day-by-Day Itinerary</h2>
-
-              {tourData.itinerary.map((day, dayIndex) => (
-                <div key={dayIndex} className="border border-gray-200 rounded-lg p-4 mb-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-gray-900">Day {day.day}</h3>
-                    {tourData.itinerary.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeItineraryDay(dayIndex)}
-                        className="text-red-600 hover:text-red-700"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    )}
-                  </div>
-                  
-                  <div className="space-y-3">
-                    <input
-                      type="text"
-                      value={day.title}
-                      onChange={(e) => handleItineraryChange(dayIndex, 'title', e.target.value)}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                      placeholder="Day title (e.g., Arrival in Kathmandu)"
-                    />
-
-                    <textarea
-                      value={day.description}
-                      onChange={(e) => handleItineraryChange(dayIndex, 'description', e.target.value)}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                      placeholder="Day description"
-                      rows="2"
-                    />
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Activities</label>
-                      {day.activities.map((activity, actIndex) => (
-                        <div key={actIndex} className="flex gap-2 mb-2">
-                          <input
-                            type="text"
-                            value={activity}
-                            onChange={(e) => handleActivityChange(dayIndex, actIndex, e.target.value)}
-                            className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-                            placeholder="Activity (e.g., Visit Pashupatinath Temple)"
-                          />
-                          {day.activities.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => removeActivity(dayIndex, actIndex)}
-                              className="text-red-600 hover:text-red-700"
-                            >
-                              <X className="w-5 h-5" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => addActivity(dayIndex)}
-                        className="flex items-center text-orange-600 hover:text-orange-700 font-semibold text-sm"
-                      >
-                        <Plus className="w-4 h-4 mr-1" />
-                        Add Activity
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              <button
-                type="button"
-                onClick={addItineraryDay}
-                className="flex items-center text-orange-600 hover:text-orange-700 font-semibold"
-              >
-                <Plus className="w-5 h-5 mr-2" />
-                Add Day
-              </button>
             </div>
 
             {/* Submit Buttons */}

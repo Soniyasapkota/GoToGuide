@@ -12,9 +12,7 @@ import { MapPin, Trash2, Navigation, Search, X, Locate } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
-/* =======================
-   Leaflet Icon Fix
-======================= */
+
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl:
@@ -41,11 +39,8 @@ const createCustomIcon = (color) =>
         border:3px solid white;
         box-shadow:0 2px 8px rgba(0,0,0,.3);
       ">
-        <div style="
-          transform:rotate(45deg);
-          margin-top:4px;
-          margin-left:8px;
-        ">📍</div>
+       <div style="
+          transform:rotate(45deg); margin-top:4px; margin-left:8px;">📍</div>
       </div>
     `,
     iconSize: [32, 32],
@@ -57,9 +52,6 @@ const startIcon = createCustomIcon('#16a34a');
 const waypointIcon = createCustomIcon('#f97316');
 const endIcon = createCustomIcon('#dc2626');
 
-/* =======================
-   Map Click Handler
-======================= */
 function MapClickHandler({ onMapClick }) {
   useMapEvents({
     click(e) {
