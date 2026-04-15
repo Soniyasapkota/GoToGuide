@@ -29,12 +29,14 @@ const tourImageStorage = multer.diskStorage({
 const tourImageUpload = multer({
   storage: tourImageStorage,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
-  fileFilter: (req, file, cb) => {
-    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png'];
-    if (allowedMimes.includes(file.mimetype)) {
+   fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.webp'];
+    if (allowedMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Only .jpg, .jpeg, .png files are allowed!'), false);
+      cb(new Error('Only .jpg, .jpeg, .png, .webp files are allowed!'), false);
     }
   }
 });

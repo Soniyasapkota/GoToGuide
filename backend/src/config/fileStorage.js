@@ -51,18 +51,19 @@ const storage = multer.diskStorage({
 
 // File filter
 const fileFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname).toLowerCase();
   if (file.fieldname === 'profileImage') {
-    // Only allow images for profile pictures
     const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png'];
-    if (allowedMimes.includes(file.mimetype)) {
+    const allowedExts = ['.jpg', '.jpeg', '.png'];
+    if (allowedMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Only .jpg, .jpeg, and .png images are allowed for profile pictures!'), false);
+      cb(new Error('Only .jpg, .jpeg, .png images are allowed for profile pictures!'), false);
     }
   } else {
-    // Allow images and PDFs for documents
     const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
-    if (allowedMimes.includes(file.mimetype)) {
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.pdf'];
+    if (allowedMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
       cb(null, true);
     } else {
       cb(new Error('Only .jpg, .jpeg, .png and .pdf files are allowed!'), false);
