@@ -72,7 +72,7 @@ const StatusBadge = ({ status }) => {
 };
 
 // ─── User Detail Modal ───────────────────────────────────────────────────────
-const UserDetailModal = ({ userId, onClose, onSuspend, onUnsuspend }) => {
+const UserDetailModal = ({ userId, currentUserId, onClose, onSuspend, onUnsuspend }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -203,6 +203,10 @@ const UserDetailModal = ({ userId, onClose, onSuspend, onUnsuspend }) => {
                 <button onClick={() => onUnsuspend(user)} className="flex-1 flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white py-3 rounded-xl font-semibold transition-colors">
                   <UserCheck className="w-4 h-4" /> Reinstate Account
                 </button>
+              ) : user.id === currentUserId ? (
+                <div className="flex-1 flex items-center justify-center gap-2 bg-gray-100 text-gray-400 py-3 rounded-xl font-semibold cursor-not-allowed text-sm">
+                  <Ban className="w-4 h-4" /> Cannot Suspend Your Own Account
+                </div>
               ) : (
                 <button onClick={() => onSuspend(user)} className="flex-1 flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-semibold transition-colors">
                   <Ban className="w-4 h-4" /> Suspend Account
@@ -319,6 +323,10 @@ const AdminDashboard = () => {
   };
 
   const handleSuspend = async (targetUser) => {
+    if (targetUser.id === user.id) {
+      toast.error("You cannot suspend your own account.");
+      return;
+    }
     const reason = prompt(`Reason for suspending ${targetUser.name}:`);
     if (!reason) return;
     try {
@@ -769,8 +777,9 @@ const AdminDashboard = () => {
                                 </button>
                               ) : (
                                 <button onClick={() => handleSuspend(u)}
-                                  disabled={u.role === 'ADMIN'}
-                                  className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-500 transition-colors disabled:opacity-30" title="Suspend">
+                                  disabled={u.role === 'ADMIN' || u.id === user.id}
+                                  className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-500 transition-colors disabled:opacity-30"
+                                  title={u.id === user.id ? 'Cannot suspend yourself' : 'Suspend'}>
                                   <Ban className="w-3.5 h-3.5" />
                                 </button>
                               )}
@@ -811,6 +820,7 @@ const AdminDashboard = () => {
       {selectedUserId && (
         <UserDetailModal
           userId={selectedUserId}
+          currentUserId={user.id}
           onClose={() => setSelectedUserId(null)}
           onSuspend={(u) => { setSelectedUserId(null); handleSuspend(u); }}
           onUnsuspend={(u) => { setSelectedUserId(null); handleUnsuspend(u); }}

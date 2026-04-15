@@ -1,8 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client'); // ADD THIS LINE
+const { PrismaClient } = require('@prisma/client');
+const { sendPayPalPayout } = require('../utils/paypalUtils');
 
-const prisma = new PrismaClient(); // ADD THIS LINE
+const prisma = new PrismaClient();
 
 // Guide management
 const {
@@ -23,7 +24,7 @@ const {
 } = require('../controllers/adminTourController');
 
 const { createNotification } = require('../helpers/notificationHelper');
-const { authenticate, authorizeRoles } = require('../middleware/auth');  // ← ADD THIS
+const { authenticate, authorizeRoles } = require('../middleware/auth');  
 
 
 // All routes require authentication and admin role
@@ -327,19 +328,92 @@ router.put('/users/:userId/suspend', async (req, res) => {
     const { reason } = req.body;
     if (!reason) return res.status(400).json({ status: 'error', message: 'Suspension reason is required' });
 
-    const user = await prisma.user.update({
+    // Prevent admin from suspending themselves
+    if (userId === req.user.id) {
+      return res.status(403).json({ status: 'error', message: 'You cannot suspend your own account.' });
+    }
+
+    const user = await prisma.user.findUnique({
       where: { id: userId },
-      data: { isSuspended: true, suspendedAt: new Date(), suspendReason: reason },
-      select: { id: true, name: true, email: true, role: true }
+      include: {
+        touristBookings: { where: { status: { in: ['PENDING', 'CONFIRMED'] } } },
+        guideTours:      { where: { isActive: true } },
+        guideBookings:   { where: { status: { in: ['PENDING', 'CONFIRMED'] } } }
+      }
+    });
+    if (!user) return res.status(404).json({ status: 'error', message: 'User not found' });
+
+    // Suspend the user
+    await prisma.user.update({
+      where: { id: userId },
+      data: { isSuspended: true, suspendedAt: new Date(), suspendReason: reason }
     });
 
+    let cancelledBookings = 0;
+    let deactivatedTours  = 0;
+
+    // ── Tourist suspended: cancel their active bookings ───────────────────────
+    if (user.role === 'TOURIST' && user.touristBookings.length > 0) {
+      await prisma.booking.updateMany({
+        where: { touristId: userId, status: { in: ['PENDING', 'CONFIRMED'] } },
+        data:  { status: 'CANCELLED', cancellationReason: 'Account suspended by admin', cancelledAt: new Date() }
+      });
+      cancelledBookings = user.touristBookings.length;
+
+      // Notify guides whose bookings were cancelled
+      for (const booking of user.touristBookings) {
+        try {
+          await createNotification(booking.guideId, 'BOOKING_CANCELLED', 'Booking Cancelled',
+            `A booking was cancelled because the tourist's account was suspended.`,
+            '/guide/bookings', null, { bookingId: booking.id });
+        } catch (e) { /* ignore */ }
+      }
+    }
+
+    // ── Guide suspended: deactivate tours + cancel their bookings ─────────────
+    if (user.role === 'GUIDE') {
+      if (user.guideTours.length > 0) {
+        await prisma.tour.updateMany({
+          where: { guideId: userId, isActive: true },
+          data:  { isActive: false }
+        });
+        deactivatedTours = user.guideTours.length;
+      }
+      if (user.guideBookings.length > 0) {
+        const affectedBookings = await prisma.booking.findMany({
+          where: { guideId: userId, status: { in: ['PENDING', 'CONFIRMED'] } },
+          select: { id: true, touristId: true, totalAmount: true, tour: { select: { title: true } }, payment: { select: { paymentMethod: true } }, paymentStatus: true }
+        });
+
+        await prisma.booking.updateMany({
+          where: { guideId: userId, status: { in: ['PENDING', 'CONFIRMED'] } },
+          data:  { status: 'CANCELLED', cancellationReason: 'Guide account suspended by admin', cancelledAt: new Date() }
+        });
+        cancelledBookings = affectedBookings.length;
+
+        // Notify tourists — full refund promised
+        for (const booking of affectedBookings) {
+          try {
+            await createNotification(booking.touristId, 'BOOKING_CANCELLED', 'Booking Cancelled — Full Refund',
+              `Your booking for "${booking.tour.title}" was cancelled because the guide's account was suspended. A full refund will be processed within 3–5 business days.`,
+              '/tourist/bookings', null, { bookingId: booking.id });
+          } catch (e) { /* ignore */ }
+        }
+      }
+    }
+
+    // Notify the suspended user
     try {
       await createNotification(userId, 'BOOKING_CANCELLED', 'Account Suspended',
-        `Your account has been suspended. Reason: ${reason}. Contact support to appeal.`,
+        `Your account has been suspended. Reason: ${reason}. Contact support@gotoguide.com to appeal.`,
         null, null, { reason });
-    } catch (e) { console.error('Notification error:', e); }
+    } catch (e) { /* ignore */ }
 
-    res.json({ status: 'success', message: `${user.name}'s account suspended`, data: { user } });
+    res.json({
+      status: 'success',
+      message: `${user.name}'s account suspended. ${cancelledBookings} booking(s) cancelled. ${deactivatedTours} tour(s) deactivated.`,
+      data: { cancelledBookings, deactivatedTours }
+    });
   } catch (error) {
     console.error('Suspend error:', error);
     res.status(500).json({ status: 'error', message: 'Failed to suspend user' });
@@ -366,6 +440,131 @@ router.put('/users/:userId/unsuspend', async (req, res) => {
   } catch (error) {
     console.error('Unsuspend error:', error);
     res.status(500).json({ status: 'error', message: 'Failed to unsuspend user' });
+  }
+});
+
+// ── GET /api/admin/my-withdrawals ────────────────────────────────────────────
+// Returns the logged-in admin's own withdrawal history
+router.get('/my-withdrawals', async (req, res) => {
+  try {
+    const withdrawals = await prisma.adminWithdrawal.findMany({
+      where: { adminId: req.user.id },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json({ status: 'success', data: { withdrawals } });
+  } catch (error) {
+    console.error('Admin my-withdrawals error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to fetch withdrawals' });
+  }
+});
+
+// ── GET /api/admin/revenue-balance ───────────────────────────────────────────
+// Returns total platform revenue minus already-withdrawn amounts
+router.get('/revenue-balance', async (req, res) => {
+  try {
+    const revenueRows = await prisma.adminRevenue.findMany({ select: { amount: true } });
+    const totalRevenue = revenueRows.reduce((s, r) => s + parseFloat(r.amount), 0);
+
+    const withdrawnRows = await prisma.adminWithdrawal.findMany({
+      where: { status: { in: ['APPROVED', 'COMPLETED'] } },
+      select: { amount: true }
+    });
+    const totalWithdrawn = withdrawnRows.reduce((s, w) => s + parseFloat(w.amount), 0);
+
+    res.json({
+      status: 'success',
+      data: {
+        totalRevenue,
+        totalWithdrawn,
+        availableBalance: Math.max(0, totalRevenue - totalWithdrawn)
+      }
+    });
+  } catch (error) {
+    console.error('Revenue balance error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to fetch balance' });
+  }
+});
+
+// ── POST /api/admin/withdraw ──────────────────────────────────────────────────
+// Admin requests their own withdrawal from platform revenue
+router.post('/withdraw', async (req, res) => {
+  try {
+    const {
+      amount, withdrawalMethod,
+      paypalEmail,
+      accountName, accountNumber, bankName, swiftCode
+    } = req.body;
+
+    const parsedAmount = parseFloat(amount);
+    if (!parsedAmount || parsedAmount <= 0) {
+      return res.status(400).json({ status: 'error', message: 'Invalid amount' });
+    }
+
+    const method = withdrawalMethod || 'bank';
+    if (!['bank', 'paypal'].includes(method)) {
+      return res.status(400).json({ status: 'error', message: 'Invalid withdrawal method' });
+    }
+    if (method === 'paypal' && !paypalEmail) {
+      return res.status(400).json({ status: 'error', message: 'PayPal email is required' });
+    }
+    if (method === 'bank' && (!accountName || !accountNumber || !bankName)) {
+      return res.status(400).json({ status: 'error', message: 'Bank account details are required' });
+    }
+
+    // Check available balance
+    const revenueRows = await prisma.adminRevenue.findMany({ select: { amount: true } });
+    const totalRevenue = revenueRows.reduce((s, r) => s + parseFloat(r.amount), 0);
+    const withdrawnRows = await prisma.adminWithdrawal.findMany({
+      where: { status: { in: ['APPROVED', 'COMPLETED'] } },
+      select: { amount: true }
+    });
+    const totalWithdrawn = withdrawnRows.reduce((s, w) => s + parseFloat(w.amount), 0);
+    const availableBalance = Math.max(0, totalRevenue - totalWithdrawn);
+
+    if (parsedAmount > availableBalance) {
+      return res.status(400).json({
+        status: 'error',
+        message: `Insufficient balance. Available: $${availableBalance.toFixed(2)}`
+      });
+    }
+
+    // For PayPal — attempt payout immediately via sandbox
+    let paypalPayoutId = null;
+    let initialStatus = 'PENDING';
+    let successMessage = 'Withdrawal request submitted.';
+
+    if (method === 'paypal') {
+      try {
+        const payoutResult = await sendPayPalPayout(paypalEmail, parsedAmount, `admin_${req.user.id}_${Date.now()}`);
+        paypalPayoutId = payoutResult?.batch_header?.payout_batch_id || null;
+        initialStatus = 'APPROVED';
+        successMessage = `PayPal payout of $${parsedAmount.toFixed(2)} initiated! Payout ID: ${paypalPayoutId}`;
+      } catch (paypalError) {
+        console.error('Admin PayPal payout error:', paypalError?.response?.data || paypalError.message);
+        successMessage = 'PayPal payout could not be processed automatically. Request submitted for manual processing.';
+      }
+    }
+
+    const withdrawal = await prisma.adminWithdrawal.create({
+      data: {
+        adminId:          req.user.id,
+        amount:           parsedAmount,
+        status:           initialStatus,
+        withdrawalMethod: method,
+        paypalEmail:      method === 'paypal' ? paypalEmail : null,
+        paypalPayoutId,
+        accountName:      method === 'bank' ? accountName : null,
+        accountNumber:    method === 'bank' ? accountNumber : null,
+        bankName:         method === 'bank' ? bankName : null,
+        swiftCode:        method === 'bank' ? (swiftCode || null) : null,
+        reviewedAt:       initialStatus === 'APPROVED' ? new Date() : null,
+      }
+    });
+
+    res.json({ status: 'success', message: successMessage, data: { withdrawal } });
+  } catch (error) {
+    console.error('Admin withdrawal error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to create withdrawal' });
   }
 });
 
