@@ -15,6 +15,9 @@ const { scheduleBookingStatusUpdates } = require('./src/bookingStatusUpdater');
 const app = express();
 const server = http.createServer(app);
 
+app.set('trust proxy', 1);
+
+
 initializeSocket(server);
 
 const allowedOrigins = process.env.NODE_ENV === 'production'
@@ -35,6 +38,7 @@ const globalLimiter = rateLimit({
   max: 500,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },  
   message: { status: 'error', message: 'Too many requests, please try again later.' }
 });
 app.use('/api/', globalLimiter);
@@ -45,6 +49,7 @@ const authLimiter = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },  
   message: { status: 'error', message: 'Too many attempts, please try again in 15 minutes.' }
 });
 app.use('/api/auth/login', authLimiter);
