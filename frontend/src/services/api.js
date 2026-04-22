@@ -1,7 +1,9 @@
 import axios from 'axios';
 
+const BACKEND_URL = import.meta.env.VITE_API_URL;
+
 const API = axios.create({
-  baseURL: 'https://gotoguide-backend.onrender.com/api',
+  baseURL: BACKEND_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -34,7 +36,7 @@ API.interceptors.response.use(
       try {
         const refreshToken = localStorage.getItem('refreshToken');
         const response = await axios.post(
-          `${import.meta.env.VITE_API_URL || 'https://gotoguide-backend.onrender.com/api'}/auth/refresh-token`,
+          `${BACKEND_URL}/auth/refresh-token`,
           { refreshToken }
         );
 
