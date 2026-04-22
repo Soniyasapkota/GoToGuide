@@ -11,9 +11,8 @@ export const useSocket = () => {
 };
 
 const getSocketURL = () => {
-  if (import.meta.env.VITE_SOCKET_URL) return import.meta.env.VITE_SOCKET_URL;
   if (import.meta.env.DEV) return 'http://localhost:4000';
-  return window.location.origin;
+  return import.meta.env.VITE_API_URL?.replace('/api', '') || 'https://gotoguide-backend.onrender.com';
 };
 
 export const SocketProvider = ({ children }) => {
