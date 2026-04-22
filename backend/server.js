@@ -21,7 +21,7 @@ app.set('trust proxy', 1);
 initializeSocket(server);
 
 const allowedOrigins = process.env.NODE_ENV === 'production'
-  ? [process.env.FRONTEND_URL || 'https://yourdomain.com']
+  ? [process.env.FRONTEND_URL || 'https://go-to-guide.vercel.app/']
   : ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174'];
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
