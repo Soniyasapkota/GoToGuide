@@ -560,7 +560,7 @@ const AdminDashboard = () => {
                                       {doc.number && <p className="text-xs text-gray-500">No: {doc.number}</p>}
                                       <p className="text-xs text-gray-400">{new Date(doc.uploadedAt).toLocaleDateString()}</p>
                                     </div>
-                                    <a href="#" onClick={e => { e.preventDefault(); window.open(doc.url.startsWith('http') ? doc.url : `http://localhost:4000${doc.url}`, '_blank'); }}
+                                    <a href="#" onClick={e => { e.preventDefault();window.open(doc.url.startsWith('http') ? doc.url : `${import.meta.env.VITE_API_URL?.replace('/api', '') || 'https://gotoguide-backend.onrender.com'}${doc.url}`, '_blank'); }}
                                       className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-xs font-semibold transition-colors">
                                       <Eye className="w-3.5 h-3.5" /> View
                                     </a>
